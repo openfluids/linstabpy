@@ -143,80 +143,54 @@ def _build_neumann_rows(
     if index_set.size == 0:
         return []
 
-    row_entries: list[tuple[int, np.ndarray, np.ndarray]] = []
-
     if curvilinear_normals and mesh.J11 is not None:
-        for bc_dof, imesh, border in zip(index_set, index_mesh, border_tags):
-            variable_offset = int(bc_dof // ngp)
-            imesh = int(imesh)
-            border = str(border)
-            sign = _NEUMANN_BORDER_SIGNS[border]
-            # On mapped grids, use the metric terms already carried by the
-            # mesh. These rows follow the computational-boundary normal, not a
-            # Cartesian shortcut through X/Y gradients.
-            if border in ("l", "r"):
-                row_scale_x = sign * mesh.J22[imesh]
-                row_scale_y = sign * (-mesh.J21[imesh])
-            else:
-                row_scale_x = sign * (-mesh.J12[imesh])
-                row_scale_y = sign * mesh.J11[imesh]
-            row = mesh.Dx.getrow(imesh) * row_scale_x
-            row = row + mesh.Dy.getrow(imesh) * row_scale_y
-            row = row.tocsr() * penalty
-            if row.nnz == 0:
-                continue
-            row = row.tocoo()
-            cols = row.col.astype(int) + variable_offset * ngp
-            vals = np.asarray(row.data, dtype=complex)
-            row_entries.append((int(bc_dof), cols, vals))
+        # On mapped grids, use the metric terms already carried by the
+        # mesh. These rows follow the computational-boundary normal, not a
+        # Cartesian shortcut through X/Y gradients.
+        x_xi, x_eta, y_xi, y_eta = mesh.J11, mesh.J12, mesh.J21, mesh.J22
     else:
+        # For ordinary deformed meshes, derive the normal from the mapped
+        # coordinates. This keeps Neumann rows consistent with the actual
+        # mesh geometry without requiring explicit metric arrays.
         x_flat = mesh.X.ravel(order="F")[mesh.used_ind]
         y_flat = mesh.Y.ravel(order="F")[mesh.used_ind]
-        gradX_x = mesh.Dx @ x_flat
-        gradX_y = mesh.Dy @ x_flat
-        gradY_x = mesh.Dx @ y_flat
-        gradY_y = mesh.Dy @ y_flat
-        for bc_dof, imesh, border in zip(index_set, index_mesh, border_tags):
-            variable_offset = int(bc_dof // ngp)
-            imesh = int(imesh)
-            border = str(border)
-            sign = _NEUMANN_BORDER_SIGNS[border]
-            # For ordinary deformed meshes, derive the normal from the mapped
-            # coordinates. This keeps Neumann rows consistent with the actual
-            # mesh geometry without requiring explicit metric arrays.
-            if border in ("l", "r"):
-                row_scale_x = sign * gradY_y[imesh]
-                row_scale_y = sign * (-gradY_x[imesh])
-            else:
-                row_scale_x = sign * (-gradX_y[imesh])
-                row_scale_y = sign * gradX_x[imesh]
-            row = mesh.Dx.getrow(imesh) * row_scale_x
-            row = row + mesh.Dy.getrow(imesh) * row_scale_y
-            row = row.tocsr() * penalty
-            if row.nnz == 0:
-                continue
-            row = row.tocoo()
-            cols = row.col.astype(int) + variable_offset * ngp
-            vals = np.asarray(row.data, dtype=complex)
-            row_entries.append((int(bc_dof), cols, vals))
+        x_xi, x_eta = mesh.Dx @ x_flat, mesh.Dy @ x_flat
+        y_xi, y_eta = mesh.Dx @ y_flat, mesh.Dy @ y_flat
 
-    return row_entries
+    sign = np.array([_NEUMANN_BORDER_SIGNS[str(border)] for border in border_tags])
+    vertical = np.isin(border_tags, ("l", "r"))
+    scale_x = sign * np.where(vertical, y_eta[index_mesh], -x_eta[index_mesh])
+    scale_y = sign * np.where(vertical, -y_xi[index_mesh], x_xi[index_mesh])
+
+    def scaled_rows(derivative: sp.spmatrix, scale: np.ndarray) -> sp.csr_matrix:
+        rows = derivative.tocsr()[index_mesh]
+        rows.data = rows.data * np.repeat(scale, np.diff(rows.indptr))
+        return rows
+
+    rows = (scaled_rows(mesh.Dx, scale_x) + scaled_rows(mesh.Dy, scale_y)) * penalty
+    cols = rows.indices.astype(int) + np.repeat(index_set // ngp * ngp, np.diff(rows.indptr))
+    vals = np.asarray(rows.data, dtype=complex)
+    return [
+        (int(dof), cols[start:stop], vals[start:stop])
+        for dof, start, stop in zip(index_set, rows.indptr[:-1], rows.indptr[1:], strict=True)
+        if stop > start
+    ]
 
 
-def _insert_neumann_rows_csr(
-    L0: sp.csr_matrix,
+def _neumann_rows_csr(
     row_entries: list[tuple[int, np.ndarray, np.ndarray]],
+    shape: tuple[int, int],
 ) -> sp.csr_matrix:
-    """Insert prebuilt Neumann replacement rows into a CSR operator."""
+    """Return prebuilt Neumann rows as a CSR matrix that is empty elsewhere."""
     if not row_entries:
-        return L0
+        return sp.csr_matrix(shape, dtype=complex)
 
     bc_rows = np.concatenate(
         [np.full(cols.size, row_id, dtype=int) for row_id, cols, _ in row_entries]
     )
     bc_cols = np.concatenate([cols for _, cols, _ in row_entries])
     bc_vals = np.concatenate([vals for _, _, vals in row_entries])
-    return L0 + sp.csr_matrix((bc_vals, (bc_rows, bc_cols)), shape=L0.shape)
+    return sp.csr_matrix((bc_vals, (bc_rows, bc_cols)), shape=shape)
 
 
 def _apply_neumann_csr(
@@ -250,7 +224,8 @@ def _apply_neumann_csr(
         penalty,
         curvilinear_normals=curvilinear_normals,
     )
-    L0 = _insert_neumann_rows_csr(L0, row_entries)
+    if row_entries:
+        L0 = L0 + _neumann_rows_csr(row_entries, L0.shape)
     return L0, index_set
 
 
@@ -271,28 +246,20 @@ def apply_neumann(
     curvilinear normal-derivative row (scaled by ``penalty``).
     Apply it to the same variable block.
     """
-    ngp = mesh.ngp
-    index_set, index_mesh, border_tags = _collect_neumann_indices(
-        idx, borders, variables, ngp, exclude_corners=exclude_corners
-    )
-
-    if index_set.size == 0:
-        return L0.tocsc(), np.array([], dtype=int)
-
-    L0 = L0.tocsr()
-    _zero_rows_csr(L0, index_set)
-
-    row_entries = _build_neumann_rows(
+    L0_csr, index_set = _apply_neumann_csr(
+        L0.tocsr(),
         mesh,
-        index_set,
-        index_mesh,
-        border_tags,
-        ngp,
+        idx,
+        borders,
+        variables,
         penalty,
+        exclude_corners=exclude_corners,
         curvilinear_normals=curvilinear_normals,
     )
-    L0 = _insert_neumann_rows_csr(L0, row_entries).tocsc()
+    if index_set.size == 0:
+        return L0.tocsc(), index_set
 
+    L0 = L0_csr.tocsc()
     L0.eliminate_zeros()
     return L0, index_set
 
@@ -311,6 +278,13 @@ def apply_neumann_petsc(
     """Apply Neumann boundary conditions directly to a PETSc matrix."""
     from petsc4py import PETSc
 
+    from ..utils.petsc_core import (
+        assemble_matrix,
+        create_distributed_aij,
+        insert_local_csr_rows,
+        ownership_range,
+    )
+
     ngp = mesh.ngp
     index_set, index_mesh, border_tags = _collect_neumann_indices(
         idx, borders, variables, ngp, exclude_corners=exclude_corners
@@ -326,9 +300,7 @@ def apply_neumann_petsc(
     # Neumann replaces rows only. Columns stay coupled because the boundary
     # equation is a derivative condition on the same variable block.
     L0.zeroRows(np.asarray(index_set, dtype=np.int32), diag=0.0)
-    # Assemble after zeroRows before switching to INSERT_VALUES.
     L0.assemble()
-    L0.setOption(PETSc.Mat.Option.NEW_NONZERO_ALLOCATION_ERR, False)
     row_entries = _build_neumann_rows(
         mesh,
         index_set,
@@ -338,12 +310,15 @@ def apply_neumann_petsc(
         penalty,
         curvilinear_normals=curvilinear_normals,
     )
-    for row_id, cols, vals in row_entries:
-        L0.setValues(
-            int(row_id),
-            np.asarray(cols, dtype=np.int32),
-            vals,
-            addv=PETSc.InsertMode.INSERT_VALUES,
-        )
-    L0.assemble()
+    # Add the rows as a matrix. Inserting them into the assembled operator would
+    # shift all later rows for each new entry, which is quadratic in its size.
+    r0, r1 = ownership_range(L0)
+    bc_rows = create_distributed_aij(L0.getSize(), comm=L0.getComm())
+    try:
+        rows_csr = _neumann_rows_csr(row_entries, L0.getSize())
+        insert_local_csr_rows(bc_rows, rows_csr[r0:r1], row_start=r0)
+        assemble_matrix(bc_rows)
+        L0.axpy(1.0, bc_rows, structure=PETSc.Mat.Structure.DIFFERENT_NONZERO_PATTERN)
+    finally:
+        bc_rows.destroy()
     return L0, index_set

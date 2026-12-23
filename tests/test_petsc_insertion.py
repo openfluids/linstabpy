@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Preallocation and insertion of distributed PETSc matrices.
+"""Preallocation and insertion of PETSc matrix rows.
 
 The assembled operator must not depend on how its entries are inserted.
-``_insert_rows_one_by_one`` inserts one row, one block and one term at a time.
-It is slow and easy to check by eye, so it serves as the reference: the library
-must give the same stored pattern and the same bits.
+``_insert_rows_one_by_one`` and ``_neumann_rows_one_by_one`` handle one row at a
+time. They are slow and easy to check by eye, so they serve as the reference: the
+library must give the same stored pattern and the same bits.
 """
 
 from __future__ import annotations
@@ -17,6 +17,11 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
+from linstabpy.boundary_conditions.neumann import (
+    _build_neumann_rows,
+    _collect_neumann_indices,
+    apply_neumann_petsc,
+)
 from linstabpy.operators.assembly import _prepare_coefficients
 from linstabpy.utils.petsc_core import create_distributed_aij, insert_local_csr_rows
 from tests.mpi_helpers import parse_mpi_reports, run_mpi_python
@@ -173,6 +178,82 @@ def test_csr_rows_with_gaps_and_unsorted_columns_are_inserted_exactly():
         matrix.destroy()
 
 
+def _bent_mesh():
+    """Return a mesh with no edge normal along x or y."""
+    mesh, _ = _case(nx=17, ny=13)
+    X, Y = mesh.X, mesh.Y
+    return mesh.deform(
+        X_new=X + 0.3 * Y + 0.05 * np.sin(np.pi * Y), Y_new=Y * (1.0 + 0.1 * np.sin(X))
+    )
+
+
+def _neumann_rows_one_by_one(mesh, dofs, points, borders, penalty, curvilinear):
+    """Build each row as ``penalty * (scale_x * Dx + scale_y * Dy)`` at its point."""
+    if curvilinear:
+        x_xi, x_eta, y_xi, y_eta = mesh.J11, mesh.J12, mesh.J21, mesh.J22
+    else:
+        x, y = (f.ravel(order="F")[mesh.used_ind] for f in (mesh.X, mesh.Y))
+        x_xi, x_eta, y_xi, y_eta = mesh.Dx @ x, mesh.Dy @ x, mesh.Dx @ y, mesh.Dy @ y
+    inward = {"l": 1.0, "r": -1.0, "b": 1.0, "t": -1.0}
+    rows = []
+    for dof, k, border in zip(dofs, points, borders, strict=True):
+        if border in "lr":
+            scale_x, scale_y = inward[border] * y_eta[k], inward[border] * -y_xi[k]
+        else:
+            scale_x, scale_y = inward[border] * -x_eta[k], inward[border] * x_xi[k]
+        row = mesh.Dx.tocsr()[[k]] * scale_x + mesh.Dy.tocsr()[[k]] * scale_y
+        row = (row * penalty).tocoo()
+        rows.append((dof, row.col + dof // mesh.ngp * mesh.ngp, row.data.astype(complex)))
+    return rows
+
+
+@pytest.mark.parametrize("border", ["l", "r", "b", "t"])
+@pytest.mark.parametrize("curvilinear", [False, True])
+def test_neumann_rows_have_the_bits_of_the_row_by_row_formula(border, curvilinear):
+    mesh = _bent_mesh()
+    assert mesh.J11 is not None
+    picked = _collect_neumann_indices(mesh.idx, border, "rvT", mesh.ngp)
+    got = _build_neumann_rows(mesh, *picked, mesh.ngp, 3.7, curvilinear_normals=curvilinear)
+    want = _neumann_rows_one_by_one(mesh, *picked, 3.7, curvilinear)
+    assert len(got) == len(want) == picked[0].size
+    for (dof, cols, vals), (dof_ref, cols_ref, vals_ref) in zip(got, want, strict=True):
+        assert dof == dof_ref
+        np.testing.assert_array_equal(cols, cols_ref)
+        assert vals.tobytes() == vals_ref.tobytes()
+
+
+def _neumann_pair():
+    """Apply one Neumann rule with the library and with one insertion per row."""
+    from petsc4py import PETSc
+
+    mesh, bf = _case(nx=17, ny=13)
+    prep = _prepare_coefficients(mesh, bf, kx=0.7, model="2D")
+    idx, rule = mesh.idx, ("r", "ruvwT", 1e6)
+    candidate, reference = _raw_operator(prep), _raw_operator(prep)
+    candidate, dofs = apply_neumann_petsc(candidate, mesh, idx, *rule)
+
+    picked = _collect_neumann_indices(idx, *rule[:2], mesh.ngp)
+    np.testing.assert_array_equal(dofs, picked[0])
+    reference.zeroRows(dofs.astype(PETSc.IntType), diag=0.0)
+    reference.setOption(PETSc.Mat.Option.NEW_NONZERO_ALLOCATION_ERR, False)
+    for row, cols, vals in _neumann_rows_one_by_one(mesh, *picked, rule[2], False):
+        reference.setValues(int(row), cols.astype(PETSc.IntType), vals)
+    reference.assemble()
+    return candidate, reference
+
+
+def test_neumann_rows_replace_the_operator_rows_without_moving_the_matrix():
+    candidate, reference = _neumann_pair()
+    try:
+        _assert_same_bits(candidate, reference)
+        # One insertion per row does reallocate, so the check below can fail.
+        assert reference.getInfo()["mallocs"] > 0
+        assert candidate.getInfo()["mallocs"] == 0
+    finally:
+        candidate.destroy()
+        reference.destroy()
+
+
 @pytest.mark.skipif(which("mpiexec") is None, reason="mpiexec not available")
 @pytest.mark.parametrize("ranks", [2, 3, 4])
 def test_mpi_operator_has_the_bits_of_row_by_row_insertion(ranks):
@@ -182,13 +263,14 @@ def test_mpi_operator_has_the_bits_of_row_by_row_insertion(ranks):
         from petsc4py import PETSc
         from linstabpy.operators.assembly import _prepare_coefficients
         from tests.test_petsc_insertion import (
-            _assert_same_bits, _case, _insert_rows_one_by_one, _raw_operator
+            _assert_same_bits, _case, _insert_rows_one_by_one, _neumann_pair, _raw_operator
         )
 
         prep = _prepare_coefficients(*_case(), kx=0.7, model="2D")
         reference = _insert_rows_one_by_one(prep)
         candidate = _raw_operator(prep)
         _assert_same_bits(candidate, reference)
+        _assert_same_bits(*_neumann_pair())
         report = {"rank": PETSc.COMM_WORLD.getRank(), "rows": reference.getLocalSize()[0]}
         reports = PETSc.COMM_WORLD.tompi4py().gather(report)
         if reports:
