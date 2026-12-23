@@ -13,7 +13,7 @@ import textwrap
 
 import pytest
 
-from tests.mpi_helpers import run_mpi_python
+from tests.mpi_helpers import parse_mpi_reports, run_mpi_python
 
 _SCRIPT = textwrap.dedent(
     """\
@@ -46,6 +46,6 @@ def test_only_rank_zero_writes_the_store() -> None:
         pytest.skip("SKIPPED: no mpiexec on PATH (MPI guard needs >1 rank)")
     proc = run_mpi_python(2, _SCRIPT)
     assert proc.returncode == 0, f"MPI script crashed (rc={proc.returncode}):\n{proc.stderr}"
-    reports = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
+    reports = parse_mpi_reports(proc.stdout)
     writes = {r["rank"]: r["writes"] for r in reports}
     assert writes == {0: 1, 1: 0}, writes

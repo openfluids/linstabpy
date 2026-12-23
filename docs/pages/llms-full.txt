@@ -619,9 +619,10 @@ Results are stored in one `.npz` file whose key names stay fixed between version
 
 ```python
 import numpy as np
+
 data = np.load("sawtooth_coarse.npz")
-omega = data["omega"]              # temporal eigenvalues
-modes = data["direct_modes"]       # eigenvectors, one column per mode
+omega = data["omega"]  # temporal eigenvalues
+modes = data["direct_modes"]  # eigenvectors, one column per mode
 print(omega)
 print("unstable:", int((omega.imag > 0).sum()), "of", omega.size)
 ```

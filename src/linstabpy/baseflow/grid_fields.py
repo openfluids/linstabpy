@@ -27,11 +27,11 @@ def read_grid_fields(source: str | Path) -> dict[str, np.ndarray]:
     if root.is_file():
         if root.suffix != ".npz":
             raise ValueError(f"grid field file must be .npz, got {root}")
-        packed = np.load(root)
-        missing = [name for name in FIELD_NAMES if name not in packed.files]
-        if missing:
-            raise FileNotFoundError(f"{root} is missing fields: {missing}")
-        return {name: _as_field(name, packed[name], root) for name in FIELD_NAMES}
+        with np.load(root) as packed:
+            missing = [name for name in FIELD_NAMES if name not in packed.files]
+            if missing:
+                raise FileNotFoundError(f"{root} is missing fields: {missing}")
+            return {name: _as_field(name, packed[name], root) for name in FIELD_NAMES}
 
     if not root.is_dir():
         raise FileNotFoundError(f"grid field source not found: {root}")

@@ -151,53 +151,32 @@ def evaluate_stability_acceptance(
       Records whether conjugate-aware target distance produced the verdicts.
     """
 
-    use_postcheck_gate = np.isfinite(postcheck_rel_max)
-    use_target_gate = np.isfinite(target_distance_max)
-    use_omega_real_gate = np.isfinite(omega_real_abs_max)
-    use_omega_imag_gate = np.isfinite(omega_imag_abs_max)
-    if not (use_postcheck_gate or use_target_gate or use_omega_real_gate or use_omega_imag_gate):
+    omega_arr = np.asarray(omega, dtype=complex).reshape(-1)
+    post_rel = np.asarray(postcheck_residual_rel, dtype=float).reshape(-1)
+    target_dist = np.asarray(postcheck_target_distance, dtype=float).reshape(-1)
+    # (reject bit, limit, values). A gate with a non-finite limit is off.
+    gates = [
+        (bit, limit, values)
+        for bit, limit, values in (
+            (1, postcheck_rel_max, post_rel),
+            (2, target_distance_max, target_dist),
+            (4, omega_real_abs_max, np.abs(omega_arr.real)),
+            (8, omega_imag_abs_max, np.abs(omega_arr.imag)),
+        )
+        if np.isfinite(limit)
+    ]
+    if not gates:
         return {}
 
-    omega_arr = np.asarray(omega, dtype=complex).reshape(-1)
     n_modes = int(omega_arr.size)
-    accepted = np.ones(n_modes, dtype=bool)
     reject_reason_code = np.zeros(n_modes, dtype=np.int32)
-
-    post_rel = np.asarray(postcheck_residual_rel, dtype=float).reshape(-1)
-    if use_postcheck_gate:
-        post_rel_mask = np.zeros(n_modes, dtype=bool)
-        n_rel = min(n_modes, post_rel.size)
-        if n_rel > 0:
-            vals = post_rel[:n_rel]
-            post_rel_mask[:n_rel] = np.isfinite(vals) & (vals <= postcheck_rel_max)
-        failed = ~post_rel_mask
-        reject_reason_code[failed] |= np.int32(1)
-        accepted &= post_rel_mask
-
-    target_dist = np.asarray(postcheck_target_distance, dtype=float).reshape(-1)
-    if use_target_gate:
-        target_mask = np.zeros(n_modes, dtype=bool)
-        n_dist = min(n_modes, target_dist.size)
-        if n_dist > 0:
-            vals = target_dist[:n_dist]
-            target_mask[:n_dist] = np.isfinite(vals) & (vals <= target_distance_max)
-        failed = ~target_mask
-        reject_reason_code[failed] |= np.int32(2)
-        accepted &= target_mask
-
-    omega_real = np.real(omega_arr)
-    if use_omega_real_gate:
-        real_mask = np.isfinite(omega_real) & (np.abs(omega_real) <= omega_real_abs_max)
-        failed = ~real_mask
-        reject_reason_code[failed] |= np.int32(4)
-        accepted &= real_mask
-
-    omega_imag = np.imag(omega_arr)
-    if use_omega_imag_gate:
-        imag_mask = np.isfinite(omega_imag) & (np.abs(omega_imag) <= omega_imag_abs_max)
-        failed = ~imag_mask
-        reject_reason_code[failed] |= np.int32(8)
-        accepted &= imag_mask
+    for bit, limit, values in gates:
+        # A mode without a finite value fails the gate.
+        passed = np.zeros(n_modes, dtype=bool)
+        known = values[:n_modes]
+        passed[: known.size] = np.isfinite(known) & (known <= limit)
+        reject_reason_code[~passed] |= np.int32(bit)
+    accepted = reject_reason_code == 0
 
     accepted_indices = np.flatnonzero(accepted).astype(np.int32)
     rejected_indices = np.flatnonzero(~accepted).astype(np.int32)
@@ -213,19 +192,13 @@ def evaluate_stability_acceptance(
         "reject_reason_code": reject_reason_code,
     }
 
-    if accepted_indices.size and post_rel.size:
-        accepted_post_rel = post_rel[accepted_indices]
-        finite = accepted_post_rel[np.isfinite(accepted_post_rel)]
-        if finite.size:
-            result["accepted_postcheck_rel_min"] = float(np.min(finite))
-            result["accepted_postcheck_rel_median"] = float(np.median(finite))
-
-    if accepted_indices.size and target_dist.size:
-        accepted_target = target_dist[accepted_indices]
-        finite = accepted_target[np.isfinite(accepted_target)]
-        if finite.size:
-            result["accepted_target_distance_min"] = float(np.min(finite))
-            result["accepted_target_distance_median"] = float(np.median(finite))
+    for name, values in (("postcheck_rel", post_rel), ("target_distance", target_dist)):
+        if accepted_indices.size and values.size:
+            accepted_values = values[accepted_indices]
+            finite = accepted_values[np.isfinite(accepted_values)]
+            if finite.size:
+                result[f"accepted_{name}_min"] = float(np.min(finite))
+                result[f"accepted_{name}_median"] = float(np.median(finite))
 
     if accepted_indices.size:
         accepted_omega = omega_arr[accepted_indices]
@@ -274,7 +247,7 @@ def check_conjugate_pair_completeness(
     """
     omega_arr = np.asarray(omega, dtype=complex).reshape(-1)
     accepted_idx = np.asarray(accepted_indices, dtype=np.int32).reshape(-1)
-    accepted_set = set(int(i) for i in accepted_idx)
+    accepted_set = {int(i) for i in accepted_idx}
 
     missing: list[int] = []
     partner_rejected: list[int] = []
