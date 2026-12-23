@@ -274,13 +274,15 @@ def _assemble_block_matrix_petsc(blocks: list[list["PETSc.Mat | None"]]) -> "PET
         for j, block in enumerate(row):
             if block is None:
                 continue
+            # The CSR arrays hold only the rows of this rank.
+            r0, r1 = block.getOwnershipRange()
             indptr, indices, data = block.getValuesCSR()
             matrix.setValuesIJV(
                 indptr,
                 indices + PETSc.IntType(col_offsets[j]),
                 data,
                 addv=PETSc.InsertMode.INSERT_VALUES,
-                rowmap=np.arange(row_offsets[i], row_offsets[i + 1], dtype=PETSc.IntType),
+                rowmap=np.arange(row_offsets[i] + r0, row_offsets[i] + r1, dtype=PETSc.IntType),
             )
 
     return assemble_matrix(matrix)

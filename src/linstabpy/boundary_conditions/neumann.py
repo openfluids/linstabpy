@@ -280,7 +280,6 @@ def apply_neumann_petsc(
 
     from ..utils.petsc_core import (
         assemble_matrix,
-        create_distributed_aij,
         insert_local_csr_rows,
         ownership_range,
     )
@@ -313,7 +312,10 @@ def apply_neumann_petsc(
     # Add the rows as a matrix. Inserting them into the assembled operator would
     # shift all later rows for each new entry, which is quadratic in its size.
     r0, r1 = ownership_range(L0)
-    bc_rows = create_distributed_aij(L0.getSize(), comm=L0.getComm())
+    bc_rows = PETSc.Mat().create(comm=L0.getComm())
+    bc_rows.setType(PETSc.Mat.Type.AIJ)
+    bc_rows.setSizes(L0.getSizes())  # same row distribution as L0
+    bc_rows.setUp()
     try:
         rows_csr = _neumann_rows_csr(row_entries, L0.getSize())
         insert_local_csr_rows(bc_rows, rows_csr[r0:r1], row_start=r0)

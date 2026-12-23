@@ -283,3 +283,74 @@ def test_mpi_operator_has_the_bits_of_row_by_row_insertion(ranks):
     reports = parse_mpi_reports(proc.stdout)
     assert sorted(r["rank"] for r in reports) == list(range(ranks))
     assert sum(r["rows"] for r in reports) == 5 * 13 * 11
+
+
+@pytest.mark.skipif(which("mpiexec") is None, reason="mpiexec not available")
+@pytest.mark.parametrize("ranks", [2, 3])
+def test_mpi_blocks_and_neumann_rows_follow_the_row_distribution(ranks):
+    """Compare with one-rank results; the Neumann operator has uneven row counts."""
+    script = textwrap.dedent(
+        """
+        import json
+        import numpy as np
+        from petsc4py import PETSc
+        from linstabpy.boundary_conditions.neumann import apply_neumann_petsc
+        from linstabpy.operators.assembly import _prepare_coefficients
+        from linstabpy.operators.spatial import _assemble_block_matrix_petsc
+        from tests.test_petsc_insertion import _case, _raw_operator
+
+        comm = PETSc.COMM_WORLD
+        rank, size = comm.getRank(), comm.getSize()
+
+        def same_rows(matrix, whole):
+            r0, r1 = matrix.getOwnershipRange()
+            indptr, indices, data = matrix.getValuesCSR()
+            p0, p1 = whole[0][r0], whole[0][r1]
+            return bool(
+                np.array_equal(indptr, whole[0][r0 : r1 + 1] - p0)
+                and np.array_equal(indices, whole[1][p0:p1])
+                and data.tobytes() == whole[2][p0:p1].tobytes()
+            )
+
+        def whole_csr(matrix):
+            local = matrix.getValuesCSR()
+            parts = comm.tompi4py().allgather(local)
+            indptr = np.concatenate([[0], np.cumsum(np.concatenate([np.diff(p[0]) for p in parts]))])
+            return indptr, np.concatenate([p[1] for p in parts]), np.concatenate([p[2] for p in parts])
+
+        def on_self(csr, n):
+            csr = (csr[0].astype(PETSc.IntType), *csr[1:])
+            return PETSc.Mat().createAIJ((n, n), csr=csr, comm=PETSc.COMM_SELF)
+
+        mesh, bf = _case()
+        operator = _raw_operator(_prepare_coefficients(mesh, bf, kx=0.7, model="2D"))
+        n = operator.getSize()[0]
+        csr = whole_csr(operator)
+
+        alone = on_self(csr, n)
+        blocks = _assemble_block_matrix_petsc([[None, operator], [operator, operator]])
+        blocks_alone = _assemble_block_matrix_petsc([[None, alone], [alone, alone]])
+        blocks_ok = same_rows(blocks, blocks_alone.getValuesCSR())
+
+        # Rank 0 owns seven rows more than an even split gives it.
+        r0, r1 = operator.getOwnershipRange()
+        r0, r1 = r0 + 7 * (rank == 1), r1 + 7 * (rank == 0)
+        rows = PETSc.IS().createStride(r1 - r0, first=r0, comm=comm)
+        uneven = operator.createSubMatrix(rows, rows)
+        uneven, _ = apply_neumann_petsc(uneven, mesh, mesh.idx, "r", "ruvwT", 1e6)
+        alone, _ = apply_neumann_petsc(alone, mesh, mesh.idx, "r", "ruvwT", 1e6)
+        report = {
+            "rank": rank,
+            "blocks": blocks_ok,
+            "uneven": uneven.getOwnershipRange() == (r0, r1),
+            "neumann": same_rows(uneven, alone.getValuesCSR()),
+        }
+        for item in comm.tompi4py().gather(report) or []:
+            print(json.dumps(item))
+        """
+    )
+    proc = run_mpi_python(ranks, script, timeout=120)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    reports = parse_mpi_reports(proc.stdout)
+    assert sorted(r["rank"] for r in reports) == list(range(ranks))
+    assert all(r["blocks"] and r["uneven"] and r["neumann"] for r in reports), reports
