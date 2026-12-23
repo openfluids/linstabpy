@@ -7,6 +7,20 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-24
+
+### Added
+
+- Python 3.15 is supported. The full test suite passes on Python 3.11 to 3.15 with PETSc 3.24. The default of `install.sh` stays 3.14.
+
+### Changed
+
+- `uv.lock` pins NumPy, SciPy, Matplotlib and PyYAML versions that have packages for Python 3.15.
+
+### Fixed
+
+- The check of the frozen math files passes on Python 3.11 and 3.12 too. It depended on how each Python version prints a syntax tree.
+
 ## [1.0.3] - 2026-12-23
 
 ### Changed
@@ -1580,7 +1594,8 @@ work — an MPI vector that was replicated across ranks instead of distributed, 
 SVD resolvent-postcheck residual that was not energy-norm consistent, and a
 relocated run-kit path. Prefer `0.0.3` or later.
 
-[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.4...HEAD
+[1.0.4]: https://github.com/openfluids/linstabpy/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/openfluids/linstabpy/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/openfluids/linstabpy/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/openfluids/linstabpy/compare/v1.0.0...v1.0.1

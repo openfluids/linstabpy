@@ -110,7 +110,7 @@ pip then installs `linstabpy` from PyPI with `--no-deps`, so pip does not pull a
 second NumPy or compile PETSc. No checkout is needed:
 `conda env create -f https://raw.githubusercontent.com/openfluids/linstabpy/main/environment.yml`.
 
-Python is `>=3.11,<3.15`. The installer default is 3.14, and conda-forge
+Python is `>=3.11,<3.16`. The installer default is 3.14, and conda-forge
 resolves 3.14 with complex PETSc 3.24.
 
 ```bash

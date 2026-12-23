@@ -65,13 +65,6 @@ def _strip_leading_docstring(body: list[ast.stmt]) -> list[ast.stmt]:
     return body
 
 
-class Load(ast.expr_context):
-    """Stand-in for ``ast.Load``, which ``ast.dump`` omits since Python 3.15.
-
-    It prints as ``Load()`` on every version, so the recorded signatures hold.
-    """
-
-
 class _MathBodyNormalizer(ast.NodeTransformer):
     """Drop imports (at every nesting level) and docstrings; keep executable math.
 
@@ -100,9 +93,6 @@ class _MathBodyNormalizer(ast.NodeTransformer):
     def visit_ImportFrom(self, node: ast.ImportFrom):  # noqa: N802
         return None
 
-    def visit_Load(self, node: ast.Load) -> Load:  # noqa: N802
-        return Load()
-
     def _scope(self, node: ast.AST) -> ast.AST:
         self.generic_visit(node)  # recurse first: removes imports at all depths
         node.body = _strip_leading_docstring(node.body)  # type: ignore[attr-defined]
@@ -114,12 +104,30 @@ class _MathBodyNormalizer(ast.NodeTransformer):
     visit_ClassDef = _scope
 
 
+def _dump(node: object) -> str:
+    """Write a syntax tree as ``ast.dump`` of Python 3.13 and 3.14 does.
+
+    ``ast.dump`` prints empty lists before 3.13 and omits ``Load()`` since 3.15.
+    The recorded signatures use the form between, on every version.
+    """
+    if isinstance(node, list):
+        return f"[{', '.join(map(_dump, node))}]"
+    if not isinstance(node, ast.AST):
+        return repr(node)
+    fields = [
+        f"{name}={_dump(value)}"
+        for name, value in ast.iter_fields(node)
+        if value != [] and not (value is None and getattr(type(node), name, ...) is None)
+    ]
+    return f"{type(node).__name__}({', '.join(fields)})"
+
+
 def math_signature(path: Path) -> str:
     """SHA-256 of the AST-normalized math body (no comments/docstrings/imports)."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     tree = _MathBodyNormalizer().visit(tree)
     ast.fix_missing_locations(tree)
-    dumped = ast.dump(tree, include_attributes=False)  # excludes lineno/col -> format-invariant
+    dumped = _dump(tree)  # excludes lineno/col -> format-invariant
     return hashlib.sha256(dumped.encode("utf-8")).hexdigest()
 
 
