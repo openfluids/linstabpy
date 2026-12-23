@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Preallocation and insertion of distributed PETSc matrices.
+
+The assembled operator must not depend on how its entries are inserted.
+``_insert_rows_one_by_one`` inserts one row, one block and one term at a time.
+It is slow and easy to check by eye, so it serves as the reference: the library
+must give the same stored pattern and the same bits.
+"""
+
+from __future__ import annotations
+
+import textwrap
+from importlib.util import find_spec
+from shutil import which
+
+import numpy as np
+import pytest
+import scipy.sparse as sp
+
+from linstabpy.operators.assembly import _prepare_coefficients
+from linstabpy.utils.petsc_core import create_distributed_aij, insert_local_csr_rows
+from tests.mpi_helpers import parse_mpi_reports, run_mpi_python
+
+pytestmark = pytest.mark.skipif(find_spec("petsc4py") is None, reason="missing PETSc stack")
+
+
+def _case(fd_order=4, nx=13, ny=11):
+    """Return a mesh and a base flow whose gradients are nonzero in x and y."""
+    from linstabpy.baseflow import BaseFlow, sutherland_air
+    from linstabpy.mesh import Mesh
+
+    mesh = Mesh.create(xrange=(0.0, 2.0), yrange=(0.0, 1.0), nx=nx, ny=ny, fd_order=fd_order)
+    X, Y = mesh.X, mesh.Y
+    bf = BaseFlow(
+        Re=8e3,
+        Ma=0.3,
+        Pr=0.7,
+        kappa=1.4,
+        T_0=290.0,
+        RHO=1.0 + 0.02 * np.cos(np.pi * X) * np.cos(0.75 * np.pi * Y),
+        U=0.9 + 0.09 * np.sin(np.pi * X) * np.exp(-0.5 * Y),
+        V=0.02 * np.cos(0.5 * np.pi * X) * np.sin(np.pi * Y),
+        W=0.01 * np.sin(np.pi * X) * np.cos(0.5 * np.pi * Y),
+        T=1.0 + 0.02 * np.cos(0.8 * np.pi * X) * np.exp(-0.3 * Y),
+    )
+    sutherland_air(bf)
+    return mesh, bf
+
+
+def _insert_rows_one_by_one(prep):
+    """Assemble the raw block operator with one ``setValues`` call per row and term."""
+    from petsc4py import PETSc
+
+    ngp, coeffs = prep["ngp"], prep["coeffs"]
+    matrix = PETSc.Mat().create(comm=PETSc.COMM_WORLD)
+    matrix.setType(PETSc.Mat.Type.AIJ)
+    matrix.setSizes((5 * ngp, 5 * ngp))
+    matrix.setUp()
+    add = PETSc.InsertMode.ADD_VALUES
+    terms = [
+        (coeffs.Ay, "DR"),
+        (coeffs.Ax, "DZ"),
+        (coeffs.Ayy, "D2R"),
+        (coeffs.Axx, "D2Z"),
+        (coeffs.Axy, "D2RZ"),
+    ]
+    ops = {}
+    for _, name in terms:
+        # Copy: ``sum_duplicates`` sorts in place and must not touch ``prep``.
+        ops[name] = sp.csr_matrix(prep[name], dtype=complex, copy=True)
+        ops[name].sum_duplicates()
+    r0, r1 = matrix.getOwnershipRange()
+    for row in range(r0, r1):
+        i, k = divmod(row, ngp)
+        for j in range(5):
+            if coeffs.A0[i, j, k] != 0:
+                matrix.setValue(row, j * ngp + k, coeffs.A0[i, j, k], addv=add)
+            for tensor, name in terms:
+                if tensor[i, j, k] == 0:
+                    continue
+                op = ops[name]
+                part = slice(op.indptr[k], op.indptr[k + 1])
+                matrix.setValues(
+                    row, j * ngp + op.indices[part], tensor[i, j, k] * op.data[part], addv=add
+                )
+    matrix.assemble()
+    return matrix
+
+
+def _raw_operator(prep, mode="distributed"):
+    from linstabpy.operators.assembly import _assemble_block_operator_petsc
+
+    return _assemble_block_operator_petsc(
+        prep["ngp"],
+        prep["coeffs"],
+        *(prep[name] for name in ("DR", "D2R", "DZ", "D2Z", "D2RZ")),
+        solver_cfg={"petsc_matrix_mode": mode},
+    )
+
+
+def _assert_same_bits(candidate, reference):
+    for got, want in zip(candidate.getValuesCSR(), reference.getValuesCSR(), strict=True):
+        np.testing.assert_array_equal(got, want)
+        assert got.tobytes() == want.tobytes()
+
+
+@pytest.mark.parametrize("fd_order", [2, 4, 6, 8])
+@pytest.mark.parametrize("kx", [0.0, 0.7])
+def test_distributed_operator_has_the_bits_of_row_by_row_insertion(fd_order, kx):
+    mesh, bf = _case(fd_order, nx=19, ny=17)
+    prep = _prepare_coefficients(mesh, bf, kx=kx, model="2D")
+    candidate, reference = _raw_operator(prep), _insert_rows_one_by_one(prep)
+    try:
+        assert reference.getInfo()["nz_used"] > 5 * prep["ngp"]
+        _assert_same_bits(candidate, reference)
+    finally:
+        candidate.destroy()
+        reference.destroy()
+
+
+def test_preallocation_leaves_the_callers_counts_unchanged():
+    counts = np.full(200, 60, dtype=np.int64)
+    before = counts.copy()
+    create_distributed_aij((200, 200), nnz_diag=counts, nnz_offdiag=counts).destroy()
+    np.testing.assert_array_equal(counts, before)
+
+
+def test_preallocation_keeps_the_diagonal_count_when_one_array_serves_both_blocks():
+    from petsc4py import PETSc
+
+    if PETSc.COMM_WORLD.getSize() != 1:
+        pytest.skip("checks the one-rank layout")
+    counts = np.full(200, 60, dtype=np.int64)
+    matrix = create_distributed_aij((200, 200), nnz_diag=counts, nnz_offdiag=counts)
+    try:
+        assert matrix.getInfo()["nz_allocated"] >= 200 * 60
+    finally:
+        matrix.destroy()
+
+
+def test_distributed_assembly_does_not_reallocate():
+    """Each reallocation copies the whole matrix, so one per row is quadratic."""
+    mesh, bf = _case()
+    matrix = _raw_operator(_prepare_coefficients(mesh, bf, kx=0.7, model="2D"))
+    try:
+        assert matrix.getInfo()["mallocs"] == 0
+    finally:
+        matrix.destroy()
+
+
+def test_csr_rows_with_gaps_and_unsorted_columns_are_inserted_exactly():
+    rng = np.random.default_rng(3)
+    dense = rng.standard_normal((40, 40)) + 1j * rng.standard_normal((40, 40))
+    dense[rng.random((40, 40)) < 0.8] = 0.0
+    dense[[0, 7, 8, 39]] = 0.0
+    want = sp.csr_matrix(dense)
+    shuffled = want.copy()
+    for a, b in zip(want.indptr[:-1], want.indptr[1:], strict=True):
+        order = rng.permutation(b - a) + a
+        shuffled.indices[a:b] = want.indices[order]
+        shuffled.data[a:b] = want.data[order]
+    shuffled.has_sorted_indices = False
+
+    matrix = create_distributed_aij((40, 40))
+    try:
+        insert_local_csr_rows(matrix, shuffled, row_start=0)
+        matrix.assemble()
+        indptr, indices, data = matrix.getValuesCSR()
+        np.testing.assert_array_equal(indptr, want.indptr)
+        np.testing.assert_array_equal(indices, want.indices)
+        assert data.tobytes() == want.data.tobytes()
+    finally:
+        matrix.destroy()
+
+
+@pytest.mark.skipif(which("mpiexec") is None, reason="mpiexec not available")
+@pytest.mark.parametrize("ranks", [2, 3, 4])
+def test_mpi_operator_has_the_bits_of_row_by_row_insertion(ranks):
+    script = textwrap.dedent(
+        """
+        import json
+        from petsc4py import PETSc
+        from linstabpy.operators.assembly import _prepare_coefficients
+        from tests.test_petsc_insertion import (
+            _assert_same_bits, _case, _insert_rows_one_by_one, _raw_operator
+        )
+
+        prep = _prepare_coefficients(*_case(), kx=0.7, model="2D")
+        reference = _insert_rows_one_by_one(prep)
+        candidate = _raw_operator(prep)
+        _assert_same_bits(candidate, reference)
+        report = {"rank": PETSc.COMM_WORLD.getRank(), "rows": reference.getLocalSize()[0]}
+        reports = PETSc.COMM_WORLD.tompi4py().gather(report)
+        if reports:
+            for item in reports:
+                print(json.dumps(item))
+        """
+    )
+    proc = run_mpi_python(ranks, script, timeout=120)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    reports = parse_mpi_reports(proc.stdout)
+    assert sorted(r["rank"] for r in reports) == list(range(ranks))
+    assert sum(r["rows"] for r in reports) == 5 * 13 * 11

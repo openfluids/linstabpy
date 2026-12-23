@@ -302,8 +302,9 @@ def create_distributed_aij(
                 d_arr = d_arr[r0:r1]
             if o_arr.size == nrows:
                 o_arr = o_arr[r0:r1]
-            np.clip(d_arr, 0, local_ncols, out=d_arr)
-            np.clip(o_arr, 0, max(offdiag_ncols, 1), out=o_arr)
+            # Clip into new arrays: callers may pass one array for both blocks.
+            d_arr = np.clip(d_arr, 0, local_ncols)
+            o_arr = np.clip(o_arr, 0, max(offdiag_ncols, 1))
             matrix.setPreallocationNNZ((d_arr.astype(PETSc.IntType), o_arr.astype(PETSc.IntType)))
             # Per-row counts are upper-bound estimates; allow PETSc to
             # dynamically reallocate the few rows where the estimate is
