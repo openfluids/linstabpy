@@ -568,3 +568,49 @@ def test_conservative_matrix_respects_excluded_dofs() -> None:
             momentum_vars=("u",),
             excluded_dofs=idx["u_j"],
         )
+
+
+@pytest.mark.parametrize("momentum_vars", [("u", "v", "w"), ("w", "u"), ("v",)])
+def test_conservative_matrix_matches_the_pointwise_definition_bit_for_bit(momentum_vars) -> None:
+    """Compare with a plain loop over points: values, de-whitening vector and dofs."""
+    _X, _Y, idx, ngp = _grid_idx()
+    ndof = 5 * ngp
+    flow = _base_flow_arrays(ngp, seed=11)
+    rng = np.random.default_rng(12)
+    points = np.sort(rng.permutation(ngp)[: ngp // 2 + 1])
+    excluded = rng.permutation(ndof)[: ndof // 4]
+
+    expected = np.zeros((ndof, ndof))
+    dewhiten = np.ones(ndof)
+    dofs = set()
+    prefactor = -KAPPA * (KAPPA - 1.0) * MA**2
+    for var in momentum_vars:
+        for k in points:
+            col, row_T = int(idx[f"{var}_j"][k]), int(idx["T_j"][k])
+            if col in excluded:
+                continue
+            weight = 1.0 / np.sqrt(flow["w_int"][k])
+            expected[col, col] = (1.0 / flow["rho_bar"][k]) * weight
+            if row_T not in excluded:
+                bar = flow[f"{var}_bar"][k]
+                expected[row_T, col] = (prefactor * bar / flow["rho_bar"][k]) * weight
+            dewhiten[col] = weight
+            dofs.add(col)
+
+    B_tilde, momentum_dewhiten, info = build_conservative_momentum_matrix(
+        idx,
+        ndof,
+        points,
+        flow["rho_bar"],
+        flow["u_bar"],
+        flow["v_bar"],
+        flow["w_bar"],
+        flow["w_int"],
+        KAPPA,
+        MA,
+        momentum_vars=momentum_vars,
+        excluded_dofs=excluded,
+    )
+    np.testing.assert_array_equal(B_tilde.toarray(), expected)
+    np.testing.assert_array_equal(momentum_dewhiten, dewhiten)
+    np.testing.assert_array_equal(info["momentum_dofs"], sorted(dofs))
