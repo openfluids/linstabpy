@@ -229,8 +229,10 @@ class Factorization:
     solve_vec: Callable[[PETSc.Vec], PETSc.Vec]
     solve_adjoint_vec: Callable[[PETSc.Vec], PETSc.Vec]
     residual: Callable[[np.ndarray, np.ndarray], float]
-    _ksp: PETSc.KSP | None = None
-    _mat: PETSc.Mat | None = None
+    # ``None`` comes first: Python 3.15 looks up the first name of each field
+    # annotation when it makes the class, and ``PETSc`` would start PETSc.
+    _ksp: None | PETSc.KSP = None
+    _mat: None | PETSc.Mat = None
     _solve_block: Callable[[np.ndarray], np.ndarray] | None = None
     _refactorize: Callable[[sp.spmatrix | PETSc.Mat], None] | None = None
     metrics: dict[str, float | int] | None = None

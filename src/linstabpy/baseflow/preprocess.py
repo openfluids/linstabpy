@@ -7,34 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from .shock_cleanup import apply_optional_shock_cleanup
-
-
-def _binomial5_filter(arr: np.ndarray, axis: int) -> np.ndarray:
-    """Apply a 5-point binomial filter along one axis."""
-    if arr.ndim != 2:
-        raise ValueError(f"Expected 2-D array for filtering, got shape {arr.shape}")
-    if axis not in (0, 1):
-        raise ValueError(f"axis must be 0 or 1, got {axis}")
-
-    pad = [(0, 0), (0, 0)]
-    pad[axis] = (2, 2)
-    padded = np.pad(arr, pad, mode="edge")
-    if axis == 0:
-        return (
-            padded[:-4, :]
-            + 4.0 * padded[1:-3, :]
-            + 6.0 * padded[2:-2, :]
-            + 4.0 * padded[3:-1, :]
-            + padded[4:, :]
-        ) / 16.0
-    return (
-        padded[:, :-4]
-        + 4.0 * padded[:, 1:-3]
-        + 6.0 * padded[:, 2:-2]
-        + 4.0 * padded[:, 3:-1]
-        + padded[:, 4:]
-    ) / 16.0
+from .shock_cleanup import _binomial5_filter, apply_optional_shock_cleanup
 
 
 def _as_four_numbers(values: Any, *, cast, name: str) -> tuple[Any, Any, Any, Any]:

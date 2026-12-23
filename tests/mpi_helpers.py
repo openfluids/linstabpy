@@ -50,8 +50,19 @@ def run_mpi_python(
 
 
 def parse_mpi_reports(stdout: str) -> list[dict]:
-    """Extract JSON report lines emitted by MPI rank scripts."""
-    return [json.loads(line) for line in stdout.splitlines() if line.strip().startswith("{")]
+    """Extract the JSON reports printed by MPI rank scripts.
+
+    ``mpiexec`` merges the output of the ranks and can put two reports on one
+    line, or a report after other text. Read each JSON object where it starts.
+    """
+    decoder = json.JSONDecoder()
+    reports = []
+    start = stdout.find("{")
+    while start != -1:
+        report, end = decoder.raw_decode(stdout, start)
+        reports.append(report)
+        start = stdout.find("{", end)
+    return reports
 
 
 def assert_split_ownership(reports: list[dict], n_ranks: int) -> None:

@@ -266,15 +266,20 @@ def build_conservative_momentum_matrix(
         )
     T_dofs_sel = T_j[point_indices]
 
-    excluded = None
-    if excluded_dofs is not None:
-        excluded = set(np.asarray(excluded_dofs, dtype=np.int64).reshape(-1).tolist())
+    excluded = np.asarray([] if excluded_dofs is None else excluded_dofs, dtype=np.int64).reshape(
+        -1
+    )
+    # The induced-T entry lands on the T EQUATION row; if that row is a
+    # boundary-condition row it must stay untouched, exactly as the diagonal-mask
+    # path zeroes forcing on every BC row. The momentum entry is safe: its row
+    # equals its column, which the loop below screens.
+    T_free = ~np.isin(T_dofs_sel, excluded)
 
     momentum_dewhiten = np.ones(int(ndof), dtype=float)
-    rows: list[int] = []
-    cols: list[int] = []
-    data: list[float] = []
-    momentum_dofs: list[int] = []
+    rows: list[np.ndarray] = []
+    cols: list[np.ndarray] = []
+    data: list[np.ndarray] = []
+    momentum_dofs: list[np.ndarray] = []
 
     for var in momentum_vars:
         idx_key = f"{var}_j"
@@ -288,37 +293,31 @@ def build_conservative_momentum_matrix(
             )
         col_dofs = var_j[point_indices]
         own_coeff, T_coeff = coeffs[var]
-        for k in range(col_dofs.size):
-            col = int(col_dofs[k])
-            if excluded is not None and col in excluded:
-                continue
-            wcol = dewhiten_local[k]
-            rows.append(col)
-            cols.append(col)
-            data.append(float(own_coeff[k]) * wcol)
-            row_T = int(T_dofs_sel[k])
-            # The induced-T entry lands on the T EQUATION row; if that row is a
-            # boundary-condition row it must stay untouched, exactly as the
-            # diagonal-mask path zeroes forcing on every BC row. The momentum
-            # entry above is safe: its row equals `col`, already screened.
-            if excluded is None or row_T not in excluded:
-                rows.append(row_T)
-                cols.append(col)
-                data.append(float(T_coeff[k]) * wcol)
-            momentum_dewhiten[col] = wcol
-            momentum_dofs.append(col)
+        free = ~np.isin(col_dofs, excluded)
+        with_T = free & T_free
+        rows += [col_dofs[free], T_dofs_sel[with_T]]
+        cols += [col_dofs[free], col_dofs[with_T]]
+        data += [
+            own_coeff[free] * dewhiten_local[free],
+            T_coeff[with_T] * dewhiten_local[with_T],
+        ]
+        momentum_dewhiten[col_dofs[free]] = dewhiten_local[free]
+        momentum_dofs.append(col_dofs[free])
 
-    if not momentum_dofs:
+    if not any(dofs.size for dofs in momentum_dofs):
         raise ValueError(
             "conservative_momentum region selects zero forcing dofs after composing "
             "with the boundary-condition mask; widen the region or set "
             "mask_bc_forcing=false"
         )
 
-    B_tilde = sp.csr_matrix((data, (rows, cols)), shape=(int(ndof), int(ndof)))
+    B_tilde = sp.csr_matrix(
+        (np.concatenate(data), (np.concatenate(rows), np.concatenate(cols))),
+        shape=(int(ndof), int(ndof)),
+    )
     info = {
         "n_region": int(point_indices.size),
-        "momentum_dofs": np.asarray(sorted(set(momentum_dofs)), dtype=np.int64),
+        "momentum_dofs": np.unique(np.concatenate(momentum_dofs)),
         "vars": tuple(momentum_vars),
     }
     return B_tilde, momentum_dewhiten, info

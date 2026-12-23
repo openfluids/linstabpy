@@ -3,6 +3,7 @@
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 from numpy.testing import assert_allclose
 
 from linstabpy.mesh import Mesh
@@ -233,3 +234,49 @@ def test_build_2d_filter_pair_handles_empty_and_short_lines() -> None:
     ident_m, ident_f = _build_2d_filter_pair(np.array([0.0]), np.array([0.0]), 0.4)
     np.testing.assert_array_equal(ident_m.toarray(), np.eye(1))
     np.testing.assert_array_equal(ident_f.toarray(), np.eye(1))
+
+
+def test_filter_o10_right_boundary_mirrors_the_left_one() -> None:
+    """The last five rows of F are the first five rows read backwards."""
+    for alpha in (0.0, 0.1, 0.4):
+        _M, F = filter_O10_diffMat(17, alpha)
+        dense = F.toarray()
+        np.testing.assert_array_equal(dense[-5:], dense[:5][::-1, ::-1])
+        assert_allclose(dense.sum(axis=1), 1.0 + 2.0 * alpha - alpha * np.eye(17)[[0, -1]].sum(0))
+    # Two coefficients of the first row, from the formulas of the MATLAB source.
+    _M, F = filter_O10_diffMat(17, 0.4)
+    assert F[0, 0] == (1023.0 + 0.4) / 1024.0
+    assert F[4, 10] == (-1.0 + 2.0 * 0.4) / 1024.0
+
+
+@pytest.mark.parametrize("alpha", [0.0, 0.1, 0.5])
+def test_build_2d_filter_pair_places_each_line_block_bit_for_bit(alpha: float) -> None:
+    """The global pair equals the line-by-line definition, pattern and values.
+
+    The active points have holes, so the lines have different lengths, and some
+    are short enough to stay the identity.
+    """
+    rng = np.random.default_rng(7)
+    X, Y = np.meshgrid(np.linspace(0.0, 1.0, 19) ** 1.3, np.linspace(0.0, 2.0, 14) ** 1.5)
+    active = np.sort(rng.permutation(X.size)[: int(0.62 * X.size)])
+    primary, secondary = X.ravel(order="F")[active], Y.ravel(order="F")[active]
+
+    expected = [np.eye(active.size), np.eye(active.size)]
+    lengths = []
+    for value in np.unique(secondary):
+        line = np.flatnonzero(secondary == value)
+        lengths.append(line.size)
+        if line.size <= 10:
+            continue
+        line = line[np.argsort(primary[line])]
+        for dense, block in zip(expected, filter_O10_diffMat(line.size, alpha), strict=True):
+            dense[np.ix_(line, line)] = block.toarray()
+    assert min(lengths) <= 10 < max(lengths)
+
+    for matrix, dense in zip(
+        _build_2d_filter_pair(primary, secondary, alpha), expected, strict=True
+    ):
+        reference = sp.csr_matrix(dense)
+        np.testing.assert_array_equal(matrix.indptr, reference.indptr)
+        np.testing.assert_array_equal(matrix.indices, reference.indices)
+        np.testing.assert_array_equal(matrix.data, reference.data)

@@ -7,6 +7,21 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-23
+
+### Changed
+
+- Faster assembly of distributed PETSc operators: rows are inserted with one call per block. The matrix is the same as in 1.0.2, bit for bit.
+- Faster Neumann rows on PETSc operators: they are added as one sparse matrix.
+- Faster mesh filters: their matrices are built from arrays instead of entry by entry.
+- The conservative-momentum forcing matrix is built without a loop over points.
+
+### Fixed
+
+- The distributed PETSc assembly lost its memory preallocation on one rank, and the build time grew with the square of the matrix size. The Song SWBLI example (25,500 unknowns) now assembles in 1.1 s instead of 139 s.
+- `read_grid_fields` closes the `.npz` file that it reads.
+- On Python 3.15, `import linstabpy.linalg.factorize` no longer starts PETSc before the first solve.
+
 ## [1.0.2] - 2026-11-13
 
 ### Changed
@@ -1565,7 +1580,8 @@ work — an MPI vector that was replicated across ranks instead of distributed, 
 SVD resolvent-postcheck residual that was not energy-norm consistent, and a
 relocated run-kit path. Prefer `0.0.3` or later.
 
-[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/openfluids/linstabpy/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/openfluids/linstabpy/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/openfluids/linstabpy/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/openfluids/linstabpy/compare/v1.0.0rc11...v1.0.0

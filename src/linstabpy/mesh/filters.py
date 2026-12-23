@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 import scipy.sparse as sp
@@ -59,65 +60,77 @@ def filter_O10_diffMat(
     f_e = 0.5 * (105.0 + 302.0 * alpha_f) / 256.0
     f_f = (193.0 + 126.0 * alpha_f) / 256.0
 
-    f_dw5_b = (-1.0 + 2.0 * alpha_f) / 1024.0
-    f_dw5_c = (5.0 - 10.0 * alpha_f) / 512.0
-    f_dw5_d = (-45.0 + 90.0 * alpha_f) / 1024.0
-    f_dw5_e = (15.0 + 98.0 * alpha_f) / 128.0
-    f_dw5_f = (407.0 + 210.0 * alpha_f) / 512.0
-    f_dw5_g = (63.0 + 130.0 * alpha_f) / 256.0
-    f_dw5_h = (-105.0 + 210.0 * alpha_f) / 512.0
-    f_dw5_i = (15.0 - 30.0 * alpha_f) / 128.0
-    f_dw5_j = (-45.0 + 90.0 * alpha_f) / 1024.0
-    f_dw5_k = (5.0 - 10.0 * alpha_f) / 512.0
-    f_dw5_l = (-1.0 + 2.0 * alpha_f) / 1024.0
-
-    f_dw4_c = (1.0 - 2.0 * alpha_f) / 1024.0
-    f_dw4_d = (-5.0 + 10.0 * alpha_f) / 512.0
-    f_dw4_e = (45.0 + 934.0 * alpha_f) / 1024.0
-    f_dw4_f = (113.0 + 30.0 * alpha_f) / 128.0
-    f_dw4_g = (105.0 + 302.0 * alpha_f) / 512.0
-    f_dw4_h = (-63.0 + 126.0 * alpha_f) / 256.0
-    f_dw4_i = (105.0 - 210.0 * alpha_f) / 512.0
-    f_dw4_j = (-15.0 + 30.0 * alpha_f) / 128.0
-    f_dw4_k = (45.0 - 90.0 * alpha_f) / 1024.0
-    f_dw4_l = (-5.0 + 10.0 * alpha_f) / 512.0
-    f_dw4_m = (1.0 - 2.0 * alpha_f) / 1024.0
-
-    f_dw3_d = (-1.0 + 2.0 * alpha_f) / 1024.0
-    f_dw3_e = (5.0 + 502.0 * alpha_f) / 512.0
-    f_dw3_f = (979.0 + 90.0 * alpha_f) / 1024.0
-    f_dw3_g = (15.0 + 98.0 * alpha_f) / 128.0
-    f_dw3_h = (-105.0 + 210.0 * alpha_f) / 512.0
-    f_dw3_i = (63.0 - 126.0 * alpha_f) / 256.0
-    f_dw3_j = (-105.0 + 210.0 * alpha_f) / 512.0
-    f_dw3_k = (15.0 - 30.0 * alpha_f) / 128.0
-    f_dw3_l = (-45.0 + 90.0 * alpha_f) / 1024.0
-    f_dw3_m = (5.0 - 10.0 * alpha_f) / 512.0
-    f_dw3_n = (-1.0 + 2.0 * alpha_f) / 1024.0
-
-    f_dw2_e = (1.0 + 1022.0 * alpha_f) / 1024.0
-    f_dw2_f = (507.0 + 10.0 * alpha_f) / 512.0
-    f_dw2_g = (45.0 + 934.0 * alpha_f) / 1024.0
-    f_dw2_h = (-15.0 + 30.0 * alpha_f) / 128.0
-    f_dw2_i = (105.0 - 210.0 * alpha_f) / 512.0
-    f_dw2_j = (-63.0 + 126.0 * alpha_f) / 256.0
-    f_dw2_k = (105.0 - 210.0 * alpha_f) / 512.0
-    f_dw2_l = (-15.0 + 30.0 * alpha_f) / 128.0
-    f_dw2_m = (45.0 - 90.0 * alpha_f) / 1024.0
-    f_dw2_n = (-5.0 + 10.0 * alpha_f) / 512.0
-    f_dw2_o = (1.0 - 2.0 * alpha_f) / 1024.0
-
-    f_dw1_f = (1023.0 + 1.0 * alpha_f) / 1024.0
-    f_dw1_g = (5.0 + 507.0 * alpha_f) / 512.0
-    f_dw1_h = (-45.0 + 45.0 * alpha_f) / 1024.0
-    f_dw1_i = (15.0 - 15.0 * alpha_f) / 128.0
-    f_dw1_j = (-105.0 + 105.0 * alpha_f) / 512.0
-    f_dw1_k = (63.0 - 63.0 * alpha_f) / 256.0
-    f_dw1_l = (-105.0 + 105.0 * alpha_f) / 512.0
-    f_dw1_m = (15.0 - 15.0 * alpha_f) / 128.0
-    f_dw1_n = (-45.0 + 45.0 * alpha_f) / 1024.0
-    f_dw1_o = (5.0 - 5.0 * alpha_f) / 512.0
-    f_dw1_p = (-1.0 + 1.0 * alpha_f) / 1024.0
+    # MATLAB boundary closures: row i holds the first 11 columns of line row i. The last
+    # five rows mirror them.
+    closure = np.array(
+        [
+            [
+                (1023.0 + 1.0 * alpha_f) / 1024.0,
+                (5.0 + 507.0 * alpha_f) / 512.0,
+                (-45.0 + 45.0 * alpha_f) / 1024.0,
+                (15.0 - 15.0 * alpha_f) / 128.0,
+                (-105.0 + 105.0 * alpha_f) / 512.0,
+                (63.0 - 63.0 * alpha_f) / 256.0,
+                (-105.0 + 105.0 * alpha_f) / 512.0,
+                (15.0 - 15.0 * alpha_f) / 128.0,
+                (-45.0 + 45.0 * alpha_f) / 1024.0,
+                (5.0 - 5.0 * alpha_f) / 512.0,
+                (-1.0 + 1.0 * alpha_f) / 1024.0,
+            ],
+            [
+                (1.0 + 1022.0 * alpha_f) / 1024.0,
+                (507.0 + 10.0 * alpha_f) / 512.0,
+                (45.0 + 934.0 * alpha_f) / 1024.0,
+                (-15.0 + 30.0 * alpha_f) / 128.0,
+                (105.0 - 210.0 * alpha_f) / 512.0,
+                (-63.0 + 126.0 * alpha_f) / 256.0,
+                (105.0 - 210.0 * alpha_f) / 512.0,
+                (-15.0 + 30.0 * alpha_f) / 128.0,
+                (45.0 - 90.0 * alpha_f) / 1024.0,
+                (-5.0 + 10.0 * alpha_f) / 512.0,
+                (1.0 - 2.0 * alpha_f) / 1024.0,
+            ],
+            [
+                (-1.0 + 2.0 * alpha_f) / 1024.0,
+                (5.0 + 502.0 * alpha_f) / 512.0,
+                (979.0 + 90.0 * alpha_f) / 1024.0,
+                (15.0 + 98.0 * alpha_f) / 128.0,
+                (-105.0 + 210.0 * alpha_f) / 512.0,
+                (63.0 - 126.0 * alpha_f) / 256.0,
+                (-105.0 + 210.0 * alpha_f) / 512.0,
+                (15.0 - 30.0 * alpha_f) / 128.0,
+                (-45.0 + 90.0 * alpha_f) / 1024.0,
+                (5.0 - 10.0 * alpha_f) / 512.0,
+                (-1.0 + 2.0 * alpha_f) / 1024.0,
+            ],
+            [
+                (1.0 - 2.0 * alpha_f) / 1024.0,
+                (-5.0 + 10.0 * alpha_f) / 512.0,
+                (45.0 + 934.0 * alpha_f) / 1024.0,
+                (113.0 + 30.0 * alpha_f) / 128.0,
+                (105.0 + 302.0 * alpha_f) / 512.0,
+                (-63.0 + 126.0 * alpha_f) / 256.0,
+                (105.0 - 210.0 * alpha_f) / 512.0,
+                (-15.0 + 30.0 * alpha_f) / 128.0,
+                (45.0 - 90.0 * alpha_f) / 1024.0,
+                (-5.0 + 10.0 * alpha_f) / 512.0,
+                (1.0 - 2.0 * alpha_f) / 1024.0,
+            ],
+            [
+                (-1.0 + 2.0 * alpha_f) / 1024.0,
+                (5.0 - 10.0 * alpha_f) / 512.0,
+                (-45.0 + 90.0 * alpha_f) / 1024.0,
+                (15.0 + 98.0 * alpha_f) / 128.0,
+                (407.0 + 210.0 * alpha_f) / 512.0,
+                (63.0 + 130.0 * alpha_f) / 256.0,
+                (-105.0 + 210.0 * alpha_f) / 512.0,
+                (15.0 - 30.0 * alpha_f) / 128.0,
+                (-45.0 + 90.0 * alpha_f) / 1024.0,
+                (5.0 - 10.0 * alpha_f) / 512.0,
+                (-1.0 + 2.0 * alpha_f) / 1024.0,
+            ],
+        ]
+    )
 
     row_coeffs = np.array([f_a, f_b, f_c, f_d, f_e, f_f, f_e, f_d, f_c, f_b, f_a])
     offsets = np.arange(-5, 6)
@@ -134,158 +147,8 @@ def filter_O10_diffMat(
         format="lil",
     )
 
-    # MATLAB boundary closures.
-    F[0, 0:11] = np.array(
-        [
-            f_dw1_f,
-            f_dw1_g,
-            f_dw1_h,
-            f_dw1_i,
-            f_dw1_j,
-            f_dw1_k,
-            f_dw1_l,
-            f_dw1_m,
-            f_dw1_n,
-            f_dw1_o,
-            f_dw1_p,
-        ],
-    )
-    F[1, 0:11] = np.array(
-        [
-            f_dw2_e,
-            f_dw2_f,
-            f_dw2_g,
-            f_dw2_h,
-            f_dw2_i,
-            f_dw2_j,
-            f_dw2_k,
-            f_dw2_l,
-            f_dw2_m,
-            f_dw2_n,
-            f_dw2_o,
-        ],
-    )
-    F[2, 0:11] = np.array(
-        [
-            f_dw3_d,
-            f_dw3_e,
-            f_dw3_f,
-            f_dw3_g,
-            f_dw3_h,
-            f_dw3_i,
-            f_dw3_j,
-            f_dw3_k,
-            f_dw3_l,
-            f_dw3_m,
-            f_dw3_n,
-        ],
-    )
-    F[3, 0:11] = np.array(
-        [
-            f_dw4_c,
-            f_dw4_d,
-            f_dw4_e,
-            f_dw4_f,
-            f_dw4_g,
-            f_dw4_h,
-            f_dw4_i,
-            f_dw4_j,
-            f_dw4_k,
-            f_dw4_l,
-            f_dw4_m,
-        ],
-    )
-    F[4, 0:11] = np.array(
-        [
-            f_dw5_b,
-            f_dw5_c,
-            f_dw5_d,
-            f_dw5_e,
-            f_dw5_f,
-            f_dw5_g,
-            f_dw5_h,
-            f_dw5_i,
-            f_dw5_j,
-            f_dw5_k,
-            f_dw5_l,
-        ],
-    )
-
-    F[nx - 1, -11:] = np.array(
-        [
-            f_dw1_f,
-            f_dw1_g,
-            f_dw1_h,
-            f_dw1_i,
-            f_dw1_j,
-            f_dw1_k,
-            f_dw1_l,
-            f_dw1_m,
-            f_dw1_n,
-            f_dw1_o,
-            f_dw1_p,
-        ][::-1],
-    )
-    F[nx - 2, -11:] = np.array(
-        [
-            f_dw2_e,
-            f_dw2_f,
-            f_dw2_g,
-            f_dw2_h,
-            f_dw2_i,
-            f_dw2_j,
-            f_dw2_k,
-            f_dw2_l,
-            f_dw2_m,
-            f_dw2_n,
-            f_dw2_o,
-        ][::-1],
-    )
-    F[nx - 3, -11:] = np.array(
-        [
-            f_dw3_d,
-            f_dw3_e,
-            f_dw3_f,
-            f_dw3_g,
-            f_dw3_h,
-            f_dw3_i,
-            f_dw3_j,
-            f_dw3_k,
-            f_dw3_l,
-            f_dw3_m,
-            f_dw3_n,
-        ][::-1],
-    )
-    F[nx - 4, -11:] = np.array(
-        [
-            f_dw4_c,
-            f_dw4_d,
-            f_dw4_e,
-            f_dw4_f,
-            f_dw4_g,
-            f_dw4_h,
-            f_dw4_i,
-            f_dw4_j,
-            f_dw4_k,
-            f_dw4_l,
-            f_dw4_m,
-        ][::-1],
-    )
-    F[nx - 5, -11:] = np.array(
-        [
-            f_dw5_b,
-            f_dw5_c,
-            f_dw5_d,
-            f_dw5_e,
-            f_dw5_f,
-            f_dw5_g,
-            f_dw5_h,
-            f_dw5_i,
-            f_dw5_j,
-            f_dw5_k,
-            f_dw5_l,
-        ][::-1],
-    )
+    F[:5, :11] = closure
+    F[-5:, -11:] = closure[::-1, ::-1]
 
     return M.tocsr(), F.tocsr()
 
@@ -437,9 +300,6 @@ def _build_2d_filter_pair(
     if n == 0:
         return sp.identity(0, format="csr"), sp.identity(0, format="csr")
 
-    M = sp.identity(n, format="lil")
-    F = sp.identity(n, format="lil")
-
     sort_idx = np.argsort(secondary)
     sec_sorted = secondary[sort_idx]
 
@@ -451,27 +311,37 @@ def _build_2d_filter_pair(
         breaks = np.array([], dtype=int)
 
     bounds = np.concatenate(([0], breaks, [n]))
-    p_sorted = sort_idx
 
-    for i in range(len(bounds) - 1):
-        start = bounds[i]
-        end = bounds[i + 1]
-        seg = p_sorted[start:end]
-        seg_n = seg.size
-        if seg_n <= 1:
-            continue
-
+    # The two matrices of a line depend on its point count only: build each length once.
+    line_pairs: dict[int, tuple[sp.coo_matrix, sp.coo_matrix]] = {}
+    lines: list[tuple[np.ndarray, sp.coo_matrix, sp.coo_matrix]] = []
+    unfiltered = np.ones(n, dtype=bool)
+    for start, end in pairwise(bounds):
+        seg_n = int(end - start)
         # Keep identity on short segments (n <= 10 points).
         if seg_n <= 10:
             continue
+        seg = sort_idx[start:end]
+        if seg_n not in line_pairs:
+            M_line, F_line = filter_O10_diffMat(seg_n, alpha_filter)
+            line_pairs[seg_n] = (M_line.tocoo(), F_line.tocoo())
+        lines.append((seg[np.argsort(primary[seg])], *line_pairs[seg_n]))
+        unfiltered[seg] = False
 
-        line_order = np.argsort(primary[seg])
-        idx = seg[line_order]
-        M_line, F_line = filter_O10_diffMat(seg_n, alpha_filter)
-        M[np.ix_(idx, idx)] = M_line
-        F[np.ix_(idx, idx)] = F_line
+    keep = np.flatnonzero(unfiltered)
 
-    return M.tocsr(), F.tocsr()
+    def _assemble(blocks: list[tuple[np.ndarray, sp.coo_matrix]]) -> sp.csr_matrix:
+        rows = np.concatenate([keep, *(idx[block.row] for idx, block in blocks)])
+        cols = np.concatenate([keep, *(idx[block.col] for idx, block in blocks)])
+        data = np.concatenate([np.ones(keep.size), *(block.data for _, block in blocks)])
+        matrix = sp.csr_matrix((data, (rows, cols)), shape=(n, n))
+        matrix.eliminate_zeros()
+        return matrix
+
+    return (
+        _assemble([(idx, M_line) for idx, M_line, _ in lines]),
+        _assemble([(idx, F_line) for idx, _, F_line in lines]),
+    )
 
 
 def _is_no_filter(alpha_filter: float | str) -> bool:
