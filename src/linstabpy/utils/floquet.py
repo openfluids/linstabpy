@@ -51,21 +51,15 @@ def reconstruct_floquet(
         raise ValueError("V must be 1-D or 2-D")
 
     if flat_active.shape[0] == ngp:
-        n_fields = flat_active.shape[1]
-        full_flat = np.zeros((n_fields, X.size), dtype=complex)
-        full_flat[:, used_ind] = flat_active.T
-        out = np.empty((n_fields,) + X.shape, dtype=complex)
-        for i in range(n_fields):
-            out[i, ...] = x_phase * full_flat[i, :].reshape(X.shape, order="F")
-        return out
+        fields = flat_active.T
+    elif flat_active.shape[1] == ngp:
+        fields = flat_active
+    else:
+        raise ValueError("For 2-D V, one dimension must have length len(used_ind)")
 
-    if flat_active.shape[1] == ngp:
-        n_fields = flat_active.shape[0]
-        full_flat = np.zeros((n_fields, X.size), dtype=complex)
-        full_flat[:, used_ind] = flat_active
-        out = np.empty((n_fields,) + X.shape, dtype=complex)
-        for i in range(n_fields):
-            out[i, ...] = x_phase * full_flat[i, :].reshape(X.shape, order="F")
-        return out
-
-    raise ValueError("For 2-D V, one dimension must have length len(used_ind)")
+    out = np.empty((fields.shape[0], *X.shape), dtype=complex)
+    for i, field in enumerate(fields):
+        full_flat = np.zeros(X.size, dtype=complex)
+        full_flat[used_ind] = field
+        out[i] = x_phase * full_flat.reshape(X.shape, order="F")
+    return out

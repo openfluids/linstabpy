@@ -65,11 +65,11 @@ def _readonly_empty(dtype) -> np.ndarray:
     return array
 
 
+# Shared empty arrays used as read-only defaults in hot runtime paths.
 EMPTY_FLOAT = _readonly_empty(float)
 EMPTY_COMPLEX = _readonly_empty(complex)
 EMPTY_INT32 = _readonly_empty(np.int32)
 EMPTY_INT64 = _readonly_empty(np.int64)
-# Shared empty arrays used as read-only defaults in hot runtime paths.
 
 _STAGE_WALL: dict[str, float] = {}
 
@@ -1001,21 +1001,27 @@ def _stage_run_stability(
     return _StabilityStageResult(omega, direct_modes, stability_info)
 
 
+# Per-mode arrays of ``stability_info``; the NPZ stores each as ``stability_<name>``.
+_STABILITY_RESIDUAL_KEYS = (
+    "residual_estimates",
+    "residual_absolute",
+    "residual_relative",
+    "residual_backward",
+    "postcheck_residual_abs",
+    "postcheck_residual_rel",
+    "postcheck_residual_interior_abs",
+    "postcheck_residual_bc_abs",
+    "postcheck_bc_leak_max",
+    "postcheck_bc_leak_p99",
+    "postcheck_dirichlet_leak_max",
+    "postcheck_dirichlet_leak_p99",
+    "postcheck_target_distance",
+)
+
+
 @dataclass(frozen=True)
 class _StabilityAcceptanceStageResult:
-    residual_estimates: np.ndarray
-    residual_absolute: np.ndarray
-    residual_relative: np.ndarray
-    residual_backward: np.ndarray
-    postcheck_residual_abs: np.ndarray
-    postcheck_residual_rel: np.ndarray
-    postcheck_residual_interior_abs: np.ndarray
-    postcheck_residual_bc_abs: np.ndarray
-    postcheck_bc_leak_max: np.ndarray
-    postcheck_bc_leak_p99: np.ndarray
-    postcheck_dirichlet_leak_max: np.ndarray
-    postcheck_dirichlet_leak_p99: np.ndarray
-    postcheck_target_distance: np.ndarray
+    residuals: dict[str, np.ndarray]
     acceptance: dict
     conjugate_diagnostic: dict
 
@@ -1031,52 +1037,14 @@ def _stage_evaluate_stability_acceptance(
     stability_acceptance_conjugate_aware: bool,
 ) -> _StabilityAcceptanceStageResult:
     """Prepare stability postcheck arrays, acceptance verdicts, and conjugate diagnostics."""
-    stability_residual_estimates = _array_from_mapping(
-        stability_info, "residual_estimates", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_residual_absolute = _array_from_mapping(
-        stability_info, "residual_absolute", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_residual_relative = _array_from_mapping(
-        stability_info, "residual_relative", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_residual_backward = _array_from_mapping(
-        stability_info, "residual_backward", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_postcheck_residual_abs = _array_from_mapping(
-        stability_info, "postcheck_residual_abs", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_postcheck_residual_rel = _array_from_mapping(
-        stability_info, "postcheck_residual_rel", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_postcheck_residual_interior_abs = _array_from_mapping(
-        stability_info,
-        "postcheck_residual_interior_abs",
-        dtype=float,
-        default=EMPTY_FLOAT,
-    )
-    stability_postcheck_residual_bc_abs = _array_from_mapping(
-        stability_info, "postcheck_residual_bc_abs", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_postcheck_bc_leak_max = _array_from_mapping(
-        stability_info, "postcheck_bc_leak_max", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_postcheck_bc_leak_p99 = _array_from_mapping(
-        stability_info, "postcheck_bc_leak_p99", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_postcheck_dirichlet_leak_max = _array_from_mapping(
-        stability_info, "postcheck_dirichlet_leak_max", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_postcheck_dirichlet_leak_p99 = _array_from_mapping(
-        stability_info, "postcheck_dirichlet_leak_p99", dtype=float, default=EMPTY_FLOAT
-    )
-    stability_postcheck_target_distance = _array_from_mapping(
-        stability_info, "postcheck_target_distance", dtype=float, default=EMPTY_FLOAT
-    )
+    residuals = {
+        key: _array_from_mapping(stability_info, key, dtype=float, default=EMPTY_FLOAT)
+        for key in _STABILITY_RESIDUAL_KEYS
+    }
     stability_acceptance = evaluate_stability_acceptance(
         omega,
-        stability_postcheck_residual_rel,
-        stability_postcheck_target_distance,
+        residuals["postcheck_residual_rel"],
+        residuals["postcheck_target_distance"],
         postcheck_rel_max=stability_acceptance_postcheck_rel_max,
         target_distance_max=stability_acceptance_target_distance_max,
         omega_real_abs_max=stability_acceptance_omega_real_abs_max,
@@ -1105,19 +1073,7 @@ def _stage_evaluate_stability_acceptance(
             f"indices={conjugate_diagnostic['missing_partner_indices'].tolist()}"
         )
     return _StabilityAcceptanceStageResult(
-        residual_estimates=stability_residual_estimates,
-        residual_absolute=stability_residual_absolute,
-        residual_relative=stability_residual_relative,
-        residual_backward=stability_residual_backward,
-        postcheck_residual_abs=stability_postcheck_residual_abs,
-        postcheck_residual_rel=stability_postcheck_residual_rel,
-        postcheck_residual_interior_abs=stability_postcheck_residual_interior_abs,
-        postcheck_residual_bc_abs=stability_postcheck_residual_bc_abs,
-        postcheck_bc_leak_max=stability_postcheck_bc_leak_max,
-        postcheck_bc_leak_p99=stability_postcheck_bc_leak_p99,
-        postcheck_dirichlet_leak_max=stability_postcheck_dirichlet_leak_max,
-        postcheck_dirichlet_leak_p99=stability_postcheck_dirichlet_leak_p99,
-        postcheck_target_distance=stability_postcheck_target_distance,
+        residuals=residuals,
         acceptance=stability_acceptance,
         conjugate_diagnostic=conjugate_diagnostic,
     )
@@ -1478,8 +1434,8 @@ def run() -> None:
     constrained_dirichlet_indices = assembly_result.constrained_dirichlet_indices
 
     # ------------------------------------------------------------------
-    # 5) Build Chu energy norm weights. Weighted analyses need these for
-    #    weighted analyses (resolvent and temporal formulation).
+    # 5) Build the Chu energy norm weights that the weighted analyses need
+    #    (resolvent and temporal formulation).
     # ------------------------------------------------------------------
     W_diag, invW_diag = _stage_compute_chu_norm(
         mesh=mesh,
@@ -1563,21 +1519,7 @@ def run() -> None:
             stability_acceptance_omega_imag_abs_max=stability_acceptance_omega_imag_abs_max,
             stability_acceptance_conjugate_aware=stability_acceptance_conjugate_aware,
         )
-        stability_residual_estimates = acceptance_result.residual_estimates
-        stability_residual_absolute = acceptance_result.residual_absolute
-        stability_residual_relative = acceptance_result.residual_relative
-        stability_residual_backward = acceptance_result.residual_backward
-        stability_postcheck_residual_abs = acceptance_result.postcheck_residual_abs
-        stability_postcheck_residual_rel = acceptance_result.postcheck_residual_rel
-        stability_postcheck_residual_interior_abs = (
-            acceptance_result.postcheck_residual_interior_abs
-        )
-        stability_postcheck_residual_bc_abs = acceptance_result.postcheck_residual_bc_abs
-        stability_postcheck_bc_leak_max = acceptance_result.postcheck_bc_leak_max
-        stability_postcheck_bc_leak_p99 = acceptance_result.postcheck_bc_leak_p99
-        stability_postcheck_dirichlet_leak_max = acceptance_result.postcheck_dirichlet_leak_max
-        stability_postcheck_dirichlet_leak_p99 = acceptance_result.postcheck_dirichlet_leak_p99
-        stability_postcheck_target_distance = acceptance_result.postcheck_target_distance
+        stability_residuals = acceptance_result.residuals
         stability_acceptance = acceptance_result.acceptance
         _conj_diag = acceptance_result.conjugate_diagnostic
 
@@ -1705,24 +1647,10 @@ def run() -> None:
                 "stability_residual_error_type": np.array(
                     str(stability_info.get("residual_error_type", ""))
                 ),
-                "stability_residual_estimates": stability_residual_estimates,
-                "stability_residual_absolute": stability_residual_absolute,
-                "stability_residual_relative": stability_residual_relative,
-                "stability_residual_backward": stability_residual_backward,
-                "stability_postcheck_residual_abs": stability_postcheck_residual_abs,
-                "stability_postcheck_residual_rel": stability_postcheck_residual_rel,
-                "stability_postcheck_residual_interior_abs": (
-                    stability_postcheck_residual_interior_abs
-                ),
-                "stability_postcheck_residual_bc_abs": stability_postcheck_residual_bc_abs,
-                "stability_postcheck_bc_leak_max": stability_postcheck_bc_leak_max,
-                "stability_postcheck_bc_leak_p99": stability_postcheck_bc_leak_p99,
-                "stability_postcheck_dirichlet_leak_max": stability_postcheck_dirichlet_leak_max,
-                "stability_postcheck_dirichlet_leak_p99": stability_postcheck_dirichlet_leak_p99,
-                "stability_postcheck_target_distance": stability_postcheck_target_distance,
+                **{f"stability_{key}": value for key, value in stability_residuals.items()},
                 "stability_all_omega": np.asarray(omega, dtype=complex),
-                "stability_all_postcheck_rel": stability_postcheck_residual_rel,
-                "stability_all_target_distance": stability_postcheck_target_distance,
+                "stability_all_postcheck_rel": stability_residuals["postcheck_residual_rel"],
+                "stability_all_target_distance": stability_residuals["postcheck_target_distance"],
                 "stability_all_reject_reason_code": np.asarray(
                     stability_acceptance.get("reject_reason_code", EMPTY_INT32),
                     dtype=np.int32,
@@ -1749,30 +1677,21 @@ def run() -> None:
                     stability_acceptance.get("rejected_indices", EMPTY_INT32),
                     dtype=np.int32,
                 ),
-                "stability_accepted_postcheck_rel_min": float(
-                    stability_acceptance.get("accepted_postcheck_rel_min", np.nan)
-                ),
-                "stability_accepted_postcheck_rel_median": float(
-                    stability_acceptance.get("accepted_postcheck_rel_median", np.nan)
-                ),
-                "stability_accepted_target_distance_min": float(
-                    stability_acceptance.get("accepted_target_distance_min", np.nan)
-                ),
-                "stability_accepted_target_distance_median": float(
-                    stability_acceptance.get("accepted_target_distance_median", np.nan)
-                ),
-                "stability_accepted_omega_real_min": float(
-                    stability_acceptance.get("accepted_omega_real_min", np.nan)
-                ),
-                "stability_accepted_omega_real_max": float(
-                    stability_acceptance.get("accepted_omega_real_max", np.nan)
-                ),
-                "stability_accepted_omega_imag_min": float(
-                    stability_acceptance.get("accepted_omega_imag_min", np.nan)
-                ),
-                "stability_accepted_omega_imag_max": float(
-                    stability_acceptance.get("accepted_omega_imag_max", np.nan)
-                ),
+                **{
+                    f"stability_accepted_{key}": float(
+                        stability_acceptance.get(f"accepted_{key}", np.nan)
+                    )
+                    for key in (
+                        "postcheck_rel_min",
+                        "postcheck_rel_median",
+                        "target_distance_min",
+                        "target_distance_median",
+                        "omega_real_min",
+                        "omega_real_max",
+                        "omega_imag_min",
+                        "omega_imag_max",
+                    )
+                },
                 "stability_leading_weighted_norm_error": float(
                     stability_info.get("leading_weighted_norm_error", np.nan)
                 ),

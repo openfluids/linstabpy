@@ -107,14 +107,7 @@ def build_runtime_payload(
     """Merge the runtime groups into one NPZ payload.
 
     Groups follow the metrics sidecar: spectra, problem, fields,
-    stability, dissipation, and provenance. ``save_results`` adds cost keys later.
-    by ``save_results``.
+    stability, dissipation, and provenance. ``save_results`` adds the cost keys
+    later.
     """
-    payload: dict[str, Any] = {}
-    payload.update(spectra)
-    payload.update(problem)
-    payload.update(fields)
-    payload.update(stability)
-    payload.update(dissipation)
-    payload.update(provenance)
-    return payload
+    return {**spectra, **problem, **fields, **stability, **dissipation, **provenance}
