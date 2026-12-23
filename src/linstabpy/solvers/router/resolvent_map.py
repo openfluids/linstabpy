@@ -47,6 +47,7 @@ import time
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -1331,6 +1332,42 @@ def resolvent_map(
             "resolvent_map walks each beta line with SLEPc"
         )
 
+    # The arrays and lists below change in place, so each save sees their current state.
+    save_store = partial(
+        _save_store,
+        store,
+        beta=beta,
+        f=f,
+        gain=gain,
+        regime_label=regime_label,
+        reason_code=reason_code,
+        discount_gamma=discount_gamma,
+        failure_records=failure_records,
+        point_records=point_records,
+        sign_convention=sign_convention,
+        fingerprint=fingerprint,
+    )
+
+    def skipped_record(beta_i: int, f_i: int) -> dict[str, object]:
+        """Return the record of a point that the store already holds."""
+        return _point_record(
+            status="skipped",
+            point_index=_point_index(beta_i, f_i, f.size),
+            beta_i=beta_i,
+            f_i=f_i,
+            beta=float(beta[beta_i]),
+            omega=float(f[f_i]),
+            total=total_points,
+            regime_label=regime_label[beta_i, f_i],
+            engine="regime-a",
+            leading_gain=float(gain[beta_i, f_i]),
+            iterations=None,
+            residual=None,
+            wall_s=0.0,
+            peak_rss_bytes=_peak_rss_bytes(),
+            reason_code=int(reason_code[beta_i, f_i]),
+        )
+
     walker = None
     stop_line = False
     with _heartbeat("resolvent_map", cfg_map):
@@ -1349,25 +1386,8 @@ def resolvent_map(
                     int(np.count_nonzero(beta_clean)),
                     int(f.size),
                 )
-                for f_i, omega in enumerate(f):
-                    record = _point_record(
-                        status="skipped",
-                        point_index=_point_index(beta_i, f_i, f.size),
-                        beta_i=beta_i,
-                        f_i=f_i,
-                        beta=float(beta_value),
-                        omega=float(omega),
-                        total=total_points,
-                        regime_label=regime_label[beta_i, f_i],
-                        engine="regime-a",
-                        leading_gain=float(gain[beta_i, f_i]),
-                        iterations=None,
-                        residual=None,
-                        wall_s=0.0,
-                        peak_rss_bytes=_peak_rss_bytes(),
-                        reason_code=int(reason_code[beta_i, f_i]),
-                    )
-                    point_records.append(record)
+                for f_i in range(f.size):
+                    point_records.append(skipped_record(beta_i, f_i))
                 continue
 
             LOGGER.info(
@@ -1422,17 +1442,11 @@ def resolvent_map(
                 idx=assembly.idx,
                 base_flow=base_flow,
             )
-            use_mesh_filters = _cfg_bool(cfg_map, "use_mesh_filters", True)
-            filter_fn = (
-                mesh.filters.filter
-                if use_mesh_filters and getattr(mesh, "filters", None) is not None
-                else None
-            )
-            filter_ct_fn = (
-                mesh.filters.filter_ct
-                if use_mesh_filters and getattr(mesh, "filters", None) is not None
-                else None
-            )
+            filters = getattr(mesh, "filters", None)
+            if not _cfg_bool(cfg_map, "use_mesh_filters", True):
+                filters = None
+            filter_fn = None if filters is None else filters.filter
+            filter_ct_fn = None if filters is None else filters.filter_ct
             regime_label[beta_i, :] = labels
             if int(f.size) > 1:
                 from linstabpy.config import Config
@@ -1453,24 +1467,7 @@ def resolvent_map(
                         float(gain[beta_i, f_i]),
                         int(reason_code[beta_i, f_i]),
                     )
-                    record = _point_record(
-                        status="skipped",
-                        point_index=_point_index(beta_i, f_i, f.size),
-                        beta_i=beta_i,
-                        f_i=f_i,
-                        beta=float(beta_value),
-                        omega=float(omega),
-                        total=total_points,
-                        regime_label=regime_label[beta_i, f_i],
-                        engine="regime-a",
-                        leading_gain=float(gain[beta_i, f_i]),
-                        iterations=None,
-                        residual=None,
-                        wall_s=0.0,
-                        peak_rss_bytes=_peak_rss_bytes(),
-                        reason_code=int(reason_code[beta_i, f_i]),
-                    )
-                    point_records.append(record)
+                    point_records.append(skipped_record(beta_i, f_i))
                     continue
 
                 regime_label[beta_i, f_i] = labels[f_i]
@@ -1575,31 +1572,18 @@ def resolvent_map(
                         int(record["peak_rss_bytes"]),
                         REASON_FAILED,
                     )
-                    _save_store(
-                        store,
-                        beta=beta,
-                        f=f,
-                        gain=gain,
-                        regime_label=regime_label,
-                        reason_code=reason_code,
-                        discount_gamma=discount_gamma,
-                        failure_records=failure_records,
-                        point_records=point_records,
-                        sign_convention=sign_convention,
-                        fingerprint=fingerprint,
-                    )
+                    save_store()
                     continue
 
                 wall_s = time.perf_counter() - point_start
                 stage_wall["resolvent"] = stage_wall.get("resolvent", 0.0) + wall_s
                 # Finiteness gate for regime-b points
-                if engine == "regime-b":
-                    if not np.isfinite(point.gain):
-                        raise ValueError(
-                            f"regime-b (NEAR_POLE) point yielded non-finite gain {point.gain:.6e} "
-                            f"at beta={beta_value:.6e}, omega={omega:.6e}; "
-                            f"consider reducing regime_b_discount_gamma"
-                        )
+                if engine == "regime-b" and not np.isfinite(point.gain):
+                    raise ValueError(
+                        f"regime-b (NEAR_POLE) point yielded non-finite gain {point.gain:.6e} "
+                        f"at beta={beta_value:.6e}, omega={omega:.6e}; "
+                        f"consider reducing regime_b_discount_gamma"
+                    )
                 gain[beta_i, f_i] = point.gain
                 discount_gamma[beta_i, f_i] = gamma
                 reason_code[beta_i, f_i] = REASON_OK
@@ -1641,39 +1625,14 @@ def resolvent_map(
                     wall_s,
                     int(record["peak_rss_bytes"]),
                 )
-                _save_store(
-                    store,
-                    beta=beta,
-                    f=f,
-                    gain=gain,
-                    regime_label=regime_label,
-                    reason_code=reason_code,
-                    discount_gamma=discount_gamma,
-                    failure_records=failure_records,
-                    point_records=point_records,
-                    sign_convention=sign_convention,
-                    fingerprint=fingerprint,
-                )
+                save_store()
 
         if walker is not None:
             walker.close()
             walker = None
 
     cost_metrics = _collect_cost_metrics(stage_wall)
-    _save_store(
-        store,
-        beta=beta,
-        f=f,
-        gain=gain,
-        regime_label=regime_label,
-        reason_code=reason_code,
-        discount_gamma=discount_gamma,
-        failure_records=failure_records,
-        point_records=point_records,
-        sign_convention=sign_convention,
-        fingerprint=fingerprint,
-        cost_metrics=cost_metrics,
-    )
+    save_store(cost_metrics=cost_metrics)
     return RouterResult(
         beta=beta,
         f=f,
