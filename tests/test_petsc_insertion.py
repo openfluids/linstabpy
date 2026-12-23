@@ -12,6 +12,7 @@ from __future__ import annotations
 import textwrap
 from importlib.util import find_spec
 from shutil import which
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
@@ -26,10 +27,16 @@ from linstabpy.operators.assembly import _prepare_coefficients
 from linstabpy.utils.petsc_core import create_distributed_aij, insert_local_csr_rows
 from tests.mpi_helpers import parse_mpi_reports, run_mpi_python
 
+if TYPE_CHECKING:
+    from petsc4py import PETSc
+
+    from linstabpy.baseflow import BaseFlow
+    from linstabpy.mesh import Mesh
+
 pytestmark = pytest.mark.skipif(find_spec("petsc4py") is None, reason="missing PETSc stack")
 
 
-def _case(fd_order=4, nx=13, ny=11):
+def _case(fd_order: int = 4, nx: int = 13, ny: int = 11) -> tuple[Mesh, BaseFlow]:
     """Return a mesh and a base flow whose gradients are nonzero in x and y."""
     from linstabpy.baseflow import BaseFlow, sutherland_air
     from linstabpy.mesh import Mesh
@@ -52,7 +59,7 @@ def _case(fd_order=4, nx=13, ny=11):
     return mesh, bf
 
 
-def _insert_rows_one_by_one(prep):
+def _insert_rows_one_by_one(prep: dict[str, Any]) -> PETSc.Mat:
     """Assemble the raw block operator with one ``setValues`` call per row and term."""
     from petsc4py import PETSc
 
@@ -92,7 +99,7 @@ def _insert_rows_one_by_one(prep):
     return matrix
 
 
-def _raw_operator(prep, mode="distributed"):
+def _raw_operator(prep: dict[str, Any], mode: str = "distributed") -> PETSc.Mat:
     from linstabpy.operators.assembly import _assemble_block_operator_petsc
 
     return _assemble_block_operator_petsc(
@@ -103,7 +110,7 @@ def _raw_operator(prep, mode="distributed"):
     )
 
 
-def _assert_same_bits(candidate, reference):
+def _assert_same_bits(candidate: PETSc.Mat, reference: PETSc.Mat) -> None:
     for got, want in zip(candidate.getValuesCSR(), reference.getValuesCSR(), strict=True):
         np.testing.assert_array_equal(got, want)
         assert got.tobytes() == want.tobytes()
@@ -111,7 +118,9 @@ def _assert_same_bits(candidate, reference):
 
 @pytest.mark.parametrize("fd_order", [2, 4, 6, 8])
 @pytest.mark.parametrize("kx", [0.0, 0.7])
-def test_distributed_operator_has_the_bits_of_row_by_row_insertion(fd_order, kx):
+def test_distributed_operator_has_the_bits_of_row_by_row_insertion(
+    fd_order: int, kx: float
+) -> None:
     mesh, bf = _case(fd_order, nx=19, ny=17)
     prep = _prepare_coefficients(mesh, bf, kx=kx, model="2D")
     candidate, reference = _raw_operator(prep), _insert_rows_one_by_one(prep)
@@ -123,14 +132,14 @@ def test_distributed_operator_has_the_bits_of_row_by_row_insertion(fd_order, kx)
         reference.destroy()
 
 
-def test_preallocation_leaves_the_callers_counts_unchanged():
+def test_preallocation_leaves_the_callers_counts_unchanged() -> None:
     counts = np.full(200, 60, dtype=np.int64)
     before = counts.copy()
     create_distributed_aij((200, 200), nnz_diag=counts, nnz_offdiag=counts).destroy()
     np.testing.assert_array_equal(counts, before)
 
 
-def test_preallocation_keeps_the_diagonal_count_when_one_array_serves_both_blocks():
+def test_preallocation_keeps_the_diagonal_count_when_one_array_serves_both_blocks() -> None:
     from petsc4py import PETSc
 
     if PETSc.COMM_WORLD.getSize() != 1:
@@ -143,7 +152,7 @@ def test_preallocation_keeps_the_diagonal_count_when_one_array_serves_both_block
         matrix.destroy()
 
 
-def test_distributed_assembly_does_not_reallocate():
+def test_distributed_assembly_does_not_reallocate() -> None:
     """Each reallocation copies the whole matrix, so one per row is quadratic."""
     mesh, bf = _case()
     matrix = _raw_operator(_prepare_coefficients(mesh, bf, kx=0.7, model="2D"))
@@ -153,7 +162,7 @@ def test_distributed_assembly_does_not_reallocate():
         matrix.destroy()
 
 
-def test_csr_rows_with_gaps_and_unsorted_columns_are_inserted_exactly():
+def test_csr_rows_with_gaps_and_unsorted_columns_are_inserted_exactly() -> None:
     rng = np.random.default_rng(3)
     dense = rng.standard_normal((40, 40)) + 1j * rng.standard_normal((40, 40))
     dense[rng.random((40, 40)) < 0.8] = 0.0
@@ -178,7 +187,7 @@ def test_csr_rows_with_gaps_and_unsorted_columns_are_inserted_exactly():
         matrix.destroy()
 
 
-def _bent_mesh():
+def _bent_mesh() -> Mesh:
     """Return a mesh with no edge normal along x or y."""
     mesh, _ = _case(nx=17, ny=13)
     X, Y = mesh.X, mesh.Y
@@ -187,7 +196,14 @@ def _bent_mesh():
     )
 
 
-def _neumann_rows_one_by_one(mesh, dofs, points, borders, penalty, curvilinear):
+def _neumann_rows_one_by_one(
+    mesh: Mesh,
+    dofs: np.ndarray,
+    points: np.ndarray,
+    borders: np.ndarray,
+    penalty: float,
+    curvilinear: bool,
+) -> list[tuple[int, np.ndarray, np.ndarray]]:
     """Build each row as ``penalty * (scale_x * Dx + scale_y * Dy)`` at its point."""
     if curvilinear:
         x_xi, x_eta, y_xi, y_eta = mesh.J11, mesh.J12, mesh.J21, mesh.J22
@@ -209,7 +225,9 @@ def _neumann_rows_one_by_one(mesh, dofs, points, borders, penalty, curvilinear):
 
 @pytest.mark.parametrize("border", ["l", "r", "b", "t"])
 @pytest.mark.parametrize("curvilinear", [False, True])
-def test_neumann_rows_have_the_bits_of_the_row_by_row_formula(border, curvilinear):
+def test_neumann_rows_have_the_bits_of_the_row_by_row_formula(
+    border: str, curvilinear: bool
+) -> None:
     mesh = _bent_mesh()
     assert mesh.J11 is not None
     picked = _collect_neumann_indices(mesh.idx, border, "rvT", mesh.ngp)
@@ -222,7 +240,7 @@ def test_neumann_rows_have_the_bits_of_the_row_by_row_formula(border, curvilinea
         assert vals.tobytes() == vals_ref.tobytes()
 
 
-def _neumann_pair():
+def _neumann_pair() -> tuple[PETSc.Mat, PETSc.Mat]:
     """Apply one Neumann rule with the library and with one insertion per row."""
     from petsc4py import PETSc
 
@@ -242,7 +260,7 @@ def _neumann_pair():
     return candidate, reference
 
 
-def test_neumann_rows_replace_the_operator_rows_without_moving_the_matrix():
+def test_neumann_rows_replace_the_operator_rows_without_moving_the_matrix() -> None:
     candidate, reference = _neumann_pair()
     try:
         _assert_same_bits(candidate, reference)
@@ -256,7 +274,7 @@ def test_neumann_rows_replace_the_operator_rows_without_moving_the_matrix():
 
 @pytest.mark.skipif(which("mpiexec") is None, reason="mpiexec not available")
 @pytest.mark.parametrize("ranks", [2, 3, 4])
-def test_mpi_operator_has_the_bits_of_row_by_row_insertion(ranks):
+def test_mpi_operator_has_the_bits_of_row_by_row_insertion(ranks: int) -> None:
     script = textwrap.dedent(
         """
         import json
@@ -287,7 +305,7 @@ def test_mpi_operator_has_the_bits_of_row_by_row_insertion(ranks):
 
 @pytest.mark.skipif(which("mpiexec") is None, reason="mpiexec not available")
 @pytest.mark.parametrize("ranks", [2, 3])
-def test_mpi_blocks_and_neumann_rows_follow_the_row_distribution(ranks):
+def test_mpi_blocks_and_neumann_rows_follow_the_row_distribution(ranks: int) -> None:
     """Compare with one-rank results; the Neumann operator has uneven row counts."""
     script = textwrap.dedent(
         """

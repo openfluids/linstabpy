@@ -571,7 +571,9 @@ def test_conservative_matrix_respects_excluded_dofs() -> None:
 
 
 @pytest.mark.parametrize("momentum_vars", [("u", "v", "w"), ("w", "u"), ("v",)])
-def test_conservative_matrix_matches_the_pointwise_definition_bit_for_bit(momentum_vars) -> None:
+def test_conservative_matrix_matches_the_pointwise_definition_bit_for_bit(
+    momentum_vars: tuple[str, ...],
+) -> None:
     """Compare with a plain loop over points: values, de-whitening vector and dofs."""
     _X, _Y, idx, ngp = _grid_idx()
     ndof = 5 * ngp
