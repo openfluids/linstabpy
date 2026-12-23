@@ -166,8 +166,9 @@ def test_mark_unstable_band_real_evp_seam_on_tiny_diagonal_operator(
 
 def test_router_band_marking_reads_sign_from_explicit_solver_cfg(monkeypatch) -> None:
     """The router band marking takes its sign from the solver config of the solves."""
-    import linstabpy.solvers.router.band_marking as band_marking
     import importlib
+
+    import linstabpy.solvers.router.band_marking as band_marking
 
     router_map = importlib.import_module("linstabpy.solvers.router.resolvent_map")
 
