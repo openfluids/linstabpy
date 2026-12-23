@@ -7,11 +7,11 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
-## [1.0.4] - 2026-12-23
+## [1.0.4] - 2026-12-24
 
 ### Added
 
-- Python 3.15 is supported. The full test suite passes on Python 3.15.3 with PETSc 3.24. The default of `install.sh` stays 3.14.
+- Python 3.15 is supported. The full test suite passes on Python 3.11 to 3.15 with PETSc 3.24. The default of `install.sh` stays 3.14.
 
 ### Changed
 
