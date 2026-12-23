@@ -1360,6 +1360,7 @@ def _assemble_block_operator_petsc(
         _use_distributed_matrix,
         assemble_matrix,
         create_distributed_aij,
+        insert_local_csr_rows,
         ownership_range,
     )
 
@@ -1430,39 +1431,9 @@ def _assemble_block_operator_petsc(
         return assemble_matrix(matrix)
 
     _note_assembly_metadata(raw_block_assembly_mode="petsc_local_row_insert_fallback")
-    for i in range(5):
-        for j in range(5):
-            block = _build_block_csr(
-                ngp,
-                coeffs.A0[i, j, :],
-                coeffs.Ax[i, j, :],
-                coeffs.Ay[i, j, :],
-                coeffs.Axx[i, j, :],
-                coeffs.Ayy[i, j, :],
-                coeffs.Axy[i, j, :],
-                DR_blocks[j],
-                D2R_blocks[j],
-                DZ_blocks[j],
-                D2Z_blocks[j],
-                D2RZ_blocks[j],
-            )
-            if block.nnz == 0:
-                continue
-            col_offset = j * ngp
-            for local_row in range(ngp):
-                p0 = int(block.indptr[local_row])
-                p1 = int(block.indptr[local_row + 1])
-                if p0 == p1:
-                    continue
-                cols = block.indices[p0:p1] + col_offset
-                vals = block.data[p0:p1]
-                matrix.setValues(
-                    i * ngp + local_row,
-                    cols,
-                    vals,
-                    addv=PETSc.InsertMode.INSERT_VALUES,
-                )
-
+    csr = _assemble_block_operator_csr(ngp, coeffs, DR, D2R, DZ, D2Z, D2RZ)
+    r0, r1 = ownership_range(matrix)
+    insert_local_csr_rows(matrix, csr[r0:r1], row_start=r0)
     return assemble_matrix(matrix)
 
 
@@ -1488,34 +1459,31 @@ def _insert_owned_block_rows_petsc(
     caches_by_term = (DR, DZ, D2R, D2Z, D2RZ)
     coeff_arrays = (coeffs.Ay, coeffs.Ax, coeffs.Ayy, coeffs.Axx, coeffs.Axy)
 
-    for local_row in range(row_start, row_stop):
-        global_row = row_block * ngp + local_row
-        for col_block in range(5):
-            col_offset = col_block * ngp
-            a0 = coeffs.A0[row_block, col_block, local_row]
-            if a0 != 0:
-                matrix.setValue(
-                    global_row,
-                    col_offset + local_row,
-                    a0,
-                    addv=PETSc.InsertMode.ADD_VALUES,
-                )
-
-            for coeff_tensor, caches in zip(coeff_arrays, caches_by_term, strict=True):
-                coeff = coeff_tensor[row_block, col_block, local_row]
-                if coeff == 0:
-                    continue
-                cache = caches[col_block]
-                p0 = int(cache.csr.indptr[local_row])
-                p1 = int(cache.csr.indptr[local_row + 1])
-                if p0 == p1:
-                    continue
-                matrix.setValues(
-                    global_row,
-                    col_offset + cache.csr.indices[p0:p1],
-                    coeff * cache.csr.data[p0:p1],
-                    addv=PETSc.InsertMode.ADD_VALUES,
-                )
+    local_rows = np.arange(row_start, row_stop, dtype=PETSc.IntType)
+    global_rows = row_block * ngp + local_rows
+    for col_block in range(5):
+        a0 = coeffs.A0[row_block, col_block, row_start:row_stop]
+        keep = a0 != 0
+        matrix.setValuesIJV(
+            np.arange(np.count_nonzero(keep) + 1, dtype=PETSc.IntType),
+            col_block * ngp + local_rows[keep],
+            a0[keep],
+            addv=PETSc.InsertMode.ADD_VALUES,
+            rowmap=global_rows[keep],
+        )
+        for coeff_tensor, caches in zip(coeff_arrays, caches_by_term, strict=True):
+            coeff = coeff_tensor[row_block, col_block, row_start:row_stop]
+            keep = coeff != 0
+            if not keep.any():
+                continue
+            rows = caches[col_block].csr[local_rows[keep]]
+            matrix.setValuesIJV(
+                rows.indptr.astype(PETSc.IntType, copy=False),
+                (col_block * ngp + rows.indices).astype(PETSc.IntType, copy=False),
+                np.repeat(coeff[keep], np.diff(rows.indptr)) * rows.data,
+                addv=PETSc.InsertMode.ADD_VALUES,
+                rowmap=global_rows[keep],
+            )
 
 
 def _build_index_structure(mesh_idx: dict, ngp: int) -> dict:
