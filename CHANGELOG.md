@@ -7,6 +7,8 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-23
+
 ### Changed
 
 - Faster assembly of distributed PETSc operators: rows are inserted with one call per block. The matrix is the same as in 1.0.2, bit for bit.
@@ -1578,7 +1580,8 @@ work — an MPI vector that was replicated across ranks instead of distributed, 
 SVD resolvent-postcheck residual that was not energy-norm consistent, and a
 relocated run-kit path. Prefer `0.0.3` or later.
 
-[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/openfluids/linstabpy/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/openfluids/linstabpy/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/openfluids/linstabpy/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/openfluids/linstabpy/compare/v1.0.0rc11...v1.0.0
