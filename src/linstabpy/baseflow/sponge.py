@@ -87,15 +87,6 @@ def _as_dir_widths(values: Any, *, name: str) -> np.ndarray:
     return arr
 
 
-def _as_dir_fractions(values: Any, *, name: str) -> np.ndarray:
-    arr = np.asarray(values, dtype=float).reshape(-1)
-    if arr.size != 4:
-        raise ValueError(f"{name} must contain exactly 4 entries [top, right, bottom, left]")
-    if np.any(arr < 0.0):
-        raise ValueError(f"{name} entries must be non-negative")
-    return arr
-
-
 def _constant_sponge(
     shape: tuple[int, int], pts_dir: np.ndarray, amp_dir: np.ndarray
 ) -> np.ndarray:
@@ -287,34 +278,25 @@ def _smooth_localized_sponge(
     power: float,
     steepness: float,
 ) -> np.ndarray:
-    distances = _boundary_distance_fields(X, Y)
     active_edges = [
-        edge
+        (edge, float(width), float(amplitude))
         for edge, width, amplitude in zip(EDGE_NAMES, width_dir, amp_dir, strict=True)
         if width > 0.0 and amplitude != 0.0
     ]
     if not active_edges:
         return np.zeros_like(X, dtype=float)
 
+    distances = _boundary_distance_fields(X, Y)
     ramp_product = np.ones_like(X, dtype=float)
-    active_amplitudes: list[float] = []
-    for edge, width, amplitude in zip(EDGE_NAMES, width_dir, amp_dir, strict=True):
-        if width <= 0.0 or amplitude == 0.0:
-            continue
-        width_field = np.full_like(X, float(width), dtype=float)
-        ramp = _smooth_profile(
+    for edge, width, _amplitude in active_edges:
+        ramp_product *= _smooth_profile(
             distances[edge],
-            width_field,
+            np.full_like(X, width, dtype=float),
             profile=profile,
             power=power,
             steepness=steepness,
         )
-        ramp_product *= ramp
-        active_amplitudes.append(float(amplitude))
-
-    if not active_amplitudes:
-        return np.zeros_like(X, dtype=float)
-    amplitude = max(active_amplitudes)
+    amplitude = max(amplitude for _edge, _width, amplitude in active_edges)
     return amplitude * ramp_product
 
 
@@ -354,7 +336,7 @@ def generate_sponge(
             )
         widths = _as_dir_widths(width_dir, name="width_dir")
         if width_frac_dir is not None:
-            width_fracs = _as_dir_fractions(width_frac_dir, name="width_frac_dir")
+            width_fracs = _as_dir_widths(width_frac_dir, name="width_frac_dir")
             widths = widths + width_fracs * _boundary_reference_lengths(X_arr, Y_arr)
         if sponge_type_norm in {"smooth", "smooth_boundary"}:
             return _smooth_boundary_sponge(
