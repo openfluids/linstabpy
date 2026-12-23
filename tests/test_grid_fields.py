@@ -95,6 +95,24 @@ def test_load_case_fields_can_refuse_asymmetric_stride(tmp_path: Path) -> None:
         )
 
 
+def test_read_grid_fields_closes_the_npz(tmp_path: Path, monkeypatch) -> None:
+    from linstabpy.baseflow import grid_fields
+
+    opened = []
+    real_load = np.load
+
+    def recording_load(*args, **kwargs):
+        opened.append(real_load(*args, **kwargs))
+        return opened[-1]
+
+    monkeypatch.setattr(grid_fields.np, "load", recording_load)
+    packed = tmp_path / "fields.npz"
+    np.savez(packed, **{name: np.ones((2, 3)) for name in grid_fields.FIELD_NAMES})
+    fields = grid_fields.read_grid_fields(packed)
+    assert set(fields) == set(grid_fields.FIELD_NAMES)
+    assert opened[0].fid is None  # NpzFile.close() clears the file handle
+
+
 def test_read_grid_fields_rejects_bad_sources(tmp_path: Path) -> None:
     from linstabpy.baseflow.grid_fields import read_grid_fields
 
