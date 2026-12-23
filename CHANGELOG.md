@@ -7,6 +7,18 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+### Changed
+
+- Faster assembly of distributed PETSc operators: rows are inserted with one call per block. A 50,000-row operator builds in 0.2 s on one rank. The matrix is the same bit for bit.
+- Faster Neumann rows on PETSc operators: they are added as one sparse matrix. A system with 120,000 unknowns builds in 1 s instead of 20 s on one rank.
+- Faster mesh filters: the matrices of a 300 x 293 mesh build in 0.2 s instead of 4 s.
+- The conservative-momentum forcing matrix is built without a loop over points.
+
+### Fixed
+
+- The distributed PETSc assembly lost its memory preallocation on one rank, and the build time grew with the square of the matrix size. The Song SWBLI example (25,500 unknowns) now assembles in 1.1 s instead of 139 s.
+- `read_grid_fields` closes the `.npz` file that it reads.
+
 ## [1.0.2] - 2026-11-13
 
 ### Changed
