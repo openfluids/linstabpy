@@ -23,7 +23,7 @@ The layers, from the entry point down: orchestration, analysis domains, discreti
 
 | Layer | Choice |
 |-------|--------|
-| Language | Python 3.11 to 3.14 |
+| Language | Python 3.11 to 3.15 |
 | Local arrays and sparse | NumPy, SciPy (CSC/CSR) |
 | Parallel runtime | MPI via `mpi4py` |
 | Distributed linear algebra | PETSc (`petsc4py`), complex scalars required |
@@ -313,7 +313,7 @@ YAML + npy/npz
 - **Cache.** The CLI reuses an NPZ when config hash and git SHA match, unless `LINSTABPY_FORCE_RECOMPUTE` is set.
 - **MPI.** PETSc `COMM_WORLD` ranks share distributed matrices and vectors. One MPI job runs one case or one map campaign. There is no server process.
 - **Init order.** Initialize `mpi4py` before PETSc, with thread level MULTIPLE when a backend requires it. `import linstabpy` alone does not set up the parallel runtime.
-- **Requirements.** Python 3.11 to 3.14, working MPI with `mpi4py`, complex-scalar PETSc/SLEPc, MUMPS through PETSc, NumPy, SciPy, PyYAML. cuDSS is optional. Large cases are memory-bound by the sparse factors.
+- **Requirements.** Python 3.11 to 3.15, working MPI with `mpi4py`, complex-scalar PETSc/SLEPc, MUMPS through PETSc, NumPy, SciPy, PyYAML. cuDSS is optional. Large cases are memory-bound by the sparse factors.
 - **Factor lifecycle.** Create, solve N times, refactorize (same nonzero pattern), destroy.
 
 

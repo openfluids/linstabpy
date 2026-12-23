@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "linstabpy"
-version = "1.0.3"
+version = "1.0.4"
 description = "Stability and resolvent analysis of compressible viscous flows"
 requires-python = ">=3.11"
 license = "GPL-3.0-only"
@@ -25,6 +25,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Physics",
 ]
 dependencies = [

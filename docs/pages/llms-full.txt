@@ -138,7 +138,7 @@ That assert is the whole gate. If it fails, the environment cannot run this code
 
 Constraints to know:
 
-* Python is `>=3.11,<3.15` here. conda-forge resolves Python 3.14 with complex PETSc 3.24.
+* Python is `>=3.11,<3.16` here. conda-forge resolves Python 3.14 with complex PETSc 3.24.
 * Never add `petsc4py`, `slepc4py`, or `mpi4py` to the pip list. Those sdists compile PETSc from source and fight the conda MPI stack.
 * `environment.yml` is not a second reference build. If conda-forge PETSc differs in minor version from the `install.sh` build, record both versions with your results.
 * There is no `environment-gpu.yml`, deliberately. GPU PETSc is not a supported conda path. See [What is still missing](#what-is-still-missing) for the current GPU status.
@@ -1070,7 +1070,7 @@ The layers, from the entry point down: orchestration, analysis domains, discreti
 
 | Layer | Choice |
 |-------|--------|
-| Language | Python 3.11 to 3.14 |
+| Language | Python 3.11 to 3.15 |
 | Local arrays and sparse | NumPy, SciPy (CSC/CSR) |
 | Parallel runtime | MPI via `mpi4py` |
 | Distributed linear algebra | PETSc (`petsc4py`), complex scalars required |
@@ -1360,7 +1360,7 @@ YAML + npy/npz
 - **Cache.** The CLI reuses an NPZ when config hash and git SHA match, unless `LINSTABPY_FORCE_RECOMPUTE` is set.
 - **MPI.** PETSc `COMM_WORLD` ranks share distributed matrices and vectors. One MPI job runs one case or one map campaign. There is no server process.
 - **Init order.** Initialize `mpi4py` before PETSc, with thread level MULTIPLE when a backend requires it. `import linstabpy` alone does not set up the parallel runtime.
-- **Requirements.** Python 3.11 to 3.14, working MPI with `mpi4py`, complex-scalar PETSc/SLEPc, MUMPS through PETSc, NumPy, SciPy, PyYAML. cuDSS is optional. Large cases are memory-bound by the sparse factors.
+- **Requirements.** Python 3.11 to 3.15, working MPI with `mpi4py`, complex-scalar PETSc/SLEPc, MUMPS through PETSc, NumPy, SciPy, PyYAML. cuDSS is optional. Large cases are memory-bound by the sparse factors.
 - **Factor lifecycle.** Create, solve N times, refactorize (same nonzero pattern), destroy.
 
 
@@ -1790,7 +1790,7 @@ pip then installs `linstabpy` from PyPI with `--no-deps`, so pip does not pull a
 second NumPy or compile PETSc. No checkout is needed:
 `conda env create -f https://raw.githubusercontent.com/openfluids/linstabpy/main/environment.yml`.
 
-Python is `>=3.11,<3.15`. The installer default is 3.14, and conda-forge
+Python is `>=3.11,<3.16`. The installer default is 3.14, and conda-forge
 resolves 3.14 with complex PETSc 3.24.
 
 ```bash
