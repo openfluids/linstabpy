@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -780,22 +781,19 @@ def sweep_stable_regime(
         operator = shifted_operator(L0_beta, omega, matlab_parity=matlab_parity)
         iter_log: list[int] = []
         residual_log: list[float] = []
-        adj_iter_log: list[int] = []
-        adj_residual_log: list[float] = []
-        forward_candidates = empty_recycle_basis(n)
-        adjoint_candidates = empty_recycle_basis(n)
-        forward_recycle = None
-        adjoint_recycle = None
+        # Keyed by ``adjoint``: False for the forward solves, True for the adjoint ones.
+        candidates = {False: empty_recycle_basis(n), True: empty_recycle_basis(n)}
+        recycle: dict[bool, Any] = {}
         if recycling_enabled:
             t_setup = time.perf_counter()
-            forward_recycle = prepare_recycle_subspace(
+            forward_recycle = recycle[False] = prepare_recycle_subspace(
                 lambda z: _matvec(operator, z),
                 forward_basis,
                 n=n,
                 max_dim=recycling_max_dim,
                 orth_tol=recycling_orth_tol,
             )
-            adjoint_recycle = prepare_recycle_subspace(
+            adjoint_recycle = recycle[True] = prepare_recycle_subspace(
                 lambda z: _matvec(operator, z, adjoint=True),
                 adjoint_basis,
                 n=n,
@@ -819,172 +817,75 @@ def sweep_stable_regime(
                 return np.asarray(factor.solve_block(block)[:, 0], dtype=complex)
             return factor.solve(rhs)
 
-        def solve_shifted(rhs: Array) -> Array:
-            nonlocal forward_candidates
+        def record_gmres_time(start: float) -> None:
+            elapsed = time.perf_counter() - start
+            metrics["gmres_s"] = float(metrics["gmres_s"]) + elapsed
+            stage_gmres_s[pos] += elapsed
+
+        def add_candidates(basis: Array, *, adjoint: bool) -> None:
+            candidates[adjoint] = combine_recycle_bases(
+                candidates[adjoint],
+                basis,
+                max_dim=recycling_max_dim,
+                n=n,
+                orth_tol=recycling_orth_tol,
+            )
+
+        def solve(rhs: Array, *, adjoint: bool) -> Array:
+            """Solve with the shifted operator or its adjoint; log iterations and residual."""
+            apply_factor = factor.solve_adjoint if adjoint else precondition
+            rhs_arr = np.asarray(rhs, dtype=complex)
             if omega == anchor:
-                t_direct = time.perf_counter()
-                x = precondition(np.asarray(rhs, dtype=complex).reshape(-1))
-                elapsed = time.perf_counter() - t_direct
-                metrics["gmres_s"] = float(metrics["gmres_s"]) + elapsed
-                stage_gmres_s[pos] += elapsed
-                residual = _relative_residual(operator, x, np.asarray(rhs, dtype=complex))
+                start = time.perf_counter()
+                x = apply_factor(rhs_arr.reshape(-1))
+                record_gmres_time(start)
                 iter_log.append(0)
-                residual_log.append(residual)
+                residual_log.append(_relative_residual(operator, x, rhs_arr, adjoint=adjoint))
                 if recycling_enabled:
-                    forward_candidates = combine_recycle_bases(
-                        forward_candidates,
-                        np.asarray(x, dtype=complex).reshape(-1, 1),
-                        max_dim=recycling_max_dim,
-                        n=n,
-                        orth_tol=recycling_orth_tol,
-                    )
+                    add_candidates(np.asarray(x, dtype=complex).reshape(-1, 1), adjoint=adjoint)
                 return x
+
+            def matvec(z: Array) -> Array:
+                return _matvec(operator, z, adjoint=adjoint)
+
+            limits = {"rtol": rtol, "maxiter": maxiter, "restart": restart}
             if recycling_enabled:
                 if measure_baseline:
-                    t_base = time.perf_counter()
-                    baseline = _right_preconditioned_gmres(
-                        lambda z: _matvec(operator, z),
-                        precondition,
-                        rhs,
-                        rtol=rtol,
-                        maxiter=maxiter,
-                        restart=restart,
-                    )
+                    start = time.perf_counter()
+                    baseline = _right_preconditioned_gmres(matvec, apply_factor, rhs, **limits)
                     metrics["gmres_baseline_s"] = float(metrics["gmres_baseline_s"]) + (
-                        time.perf_counter() - t_base
+                        time.perf_counter() - start
                     )
                     record_unrecycled_counts(baseline[1], actual=False)
-                t_gmres = time.perf_counter()
+                start = time.perf_counter()
                 recycled = recycled_right_preconditioned_gmres(
-                    lambda z: _matvec(operator, z),
-                    precondition,
+                    matvec,
+                    apply_factor,
                     rhs,
-                    rtol=rtol,
-                    maxiter=maxiter,
-                    restart=restart,
-                    recycle=forward_recycle,
+                    **limits,
+                    recycle=recycle[adjoint],
                     candidate_dim=recycling_max_dim,
                     orth_tol=recycling_orth_tol,
                 )
-                elapsed = time.perf_counter() - t_gmres
-                metrics["gmres_s"] = float(metrics["gmres_s"]) + elapsed
-                stage_gmres_s[pos] += elapsed
+                record_gmres_time(start)
                 record_recycled_counts(recycled.iterations, recycled.matvecs)
-                forward_candidates = combine_recycle_bases(
-                    forward_candidates,
-                    recycled.candidate_basis,
-                    max_dim=recycling_max_dim,
-                    n=n,
-                    orth_tol=recycling_orth_tol,
-                )
-                x = recycled.x
-                iters = recycled.iterations
-                gmres_residual = recycled.residual
+                add_candidates(recycled.candidate_basis, adjoint=adjoint)
+                x, iters, gmres_residual = recycled.x, recycled.iterations, recycled.residual
             else:
-                t_gmres = time.perf_counter()
+                start = time.perf_counter()
                 x, iters, gmres_residual = _right_preconditioned_gmres(
-                    lambda z: _matvec(operator, z),
-                    precondition,
-                    rhs,
-                    rtol=rtol,
-                    maxiter=maxiter,
-                    restart=restart,
+                    matvec, apply_factor, rhs, **limits
                 )
-                elapsed = time.perf_counter() - t_gmres
-                metrics["gmres_s"] = float(metrics["gmres_s"]) + elapsed
-                stage_gmres_s[pos] += elapsed
+                record_gmres_time(start)
                 record_unrecycled_counts(iters, actual=True)
             iter_log.append(iters)
             residual_log.append(
-                max(gmres_residual, _relative_residual(operator, x, np.asarray(rhs, dtype=complex)))
+                max(gmres_residual, _relative_residual(operator, x, rhs_arr, adjoint=adjoint))
             )
             return x
 
-        def solve_shifted_adj(rhs: Array) -> Array:
-            nonlocal adjoint_candidates
-            if omega == anchor:
-                t_direct = time.perf_counter()
-                x = factor.solve_adjoint(np.asarray(rhs, dtype=complex).reshape(-1))
-                elapsed = time.perf_counter() - t_direct
-                metrics["gmres_s"] = float(metrics["gmres_s"]) + elapsed
-                stage_gmres_s[pos] += elapsed
-                residual = _relative_residual(
-                    operator, x, np.asarray(rhs, dtype=complex), adjoint=True
-                )
-                adj_iter_log.append(0)
-                adj_residual_log.append(residual)
-                if recycling_enabled:
-                    adjoint_candidates = combine_recycle_bases(
-                        adjoint_candidates,
-                        np.asarray(x, dtype=complex).reshape(-1, 1),
-                        max_dim=recycling_max_dim,
-                        n=n,
-                        orth_tol=recycling_orth_tol,
-                    )
-                return x
-            if recycling_enabled:
-                if measure_baseline:
-                    t_base = time.perf_counter()
-                    baseline = _right_preconditioned_gmres(
-                        lambda z: _matvec(operator, z, adjoint=True),
-                        factor.solve_adjoint,
-                        rhs,
-                        rtol=rtol,
-                        maxiter=maxiter,
-                        restart=restart,
-                    )
-                    metrics["gmres_baseline_s"] = float(metrics["gmres_baseline_s"]) + (
-                        time.perf_counter() - t_base
-                    )
-                    record_unrecycled_counts(baseline[1], actual=False)
-                t_gmres = time.perf_counter()
-                recycled = recycled_right_preconditioned_gmres(
-                    lambda z: _matvec(operator, z, adjoint=True),
-                    factor.solve_adjoint,
-                    rhs,
-                    rtol=rtol,
-                    maxiter=maxiter,
-                    restart=restart,
-                    recycle=adjoint_recycle,
-                    candidate_dim=recycling_max_dim,
-                    orth_tol=recycling_orth_tol,
-                )
-                elapsed = time.perf_counter() - t_gmres
-                metrics["gmres_s"] = float(metrics["gmres_s"]) + elapsed
-                stage_gmres_s[pos] += elapsed
-                record_recycled_counts(recycled.iterations, recycled.matvecs)
-                adjoint_candidates = combine_recycle_bases(
-                    adjoint_candidates,
-                    recycled.candidate_basis,
-                    max_dim=recycling_max_dim,
-                    n=n,
-                    orth_tol=recycling_orth_tol,
-                )
-                x = recycled.x
-                iters = recycled.iterations
-                gmres_residual = recycled.residual
-            else:
-                t_gmres = time.perf_counter()
-                x, iters, gmres_residual = _right_preconditioned_gmres(
-                    lambda z: _matvec(operator, z, adjoint=True),
-                    factor.solve_adjoint,
-                    rhs,
-                    rtol=rtol,
-                    maxiter=maxiter,
-                    restart=restart,
-                )
-                elapsed = time.perf_counter() - t_gmres
-                metrics["gmres_s"] = float(metrics["gmres_s"]) + elapsed
-                stage_gmres_s[pos] += elapsed
-                record_unrecycled_counts(iters, actual=True)
-            adj_iter_log.append(iters)
-            adj_residual_log.append(
-                max(
-                    gmres_residual,
-                    _relative_residual(operator, x, np.asarray(rhs, dtype=complex), adjoint=True),
-                )
-            )
-            return x
+        solve_shifted = partial(solve, adjoint=False)
+        solve_shifted_adj = partial(solve, adjoint=True)
 
         def apply_H(rhs: Array) -> Array:
             return _forward_resolvent_action(
@@ -1052,23 +953,21 @@ def sweep_stable_regime(
         gains[pos] = float(omega_gains[0])
         responses[:, pos] = np.asarray(omega_responses[:, 0], dtype=complex)
         forcings[:, pos] = np.asarray(omega_forcings[:, 0], dtype=complex)
-        all_iters = iter_log + adj_iter_log
-        all_residuals = residual_log + adj_residual_log
-        iterations[pos] = max(all_iters) if all_iters else 0
-        residuals[pos] = max(all_residuals) if all_residuals else 0.0
+        iterations[pos] = max(iter_log, default=0)
+        residuals[pos] = max(residual_log, default=0.0)
         reports[pos] = report
 
         if not recycling_enabled:
             return forward_basis, adjoint_basis
         next_forward = combine_recycle_bases(
-            forward_candidates,
+            candidates[False],
             forward_basis,
             max_dim=recycling_max_dim,
             n=n,
             orth_tol=recycling_orth_tol,
         )
         next_adjoint = combine_recycle_bases(
-            adjoint_candidates,
+            candidates[True],
             adjoint_basis,
             max_dim=recycling_max_dim,
             n=n,
