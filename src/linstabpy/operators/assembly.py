@@ -819,96 +819,33 @@ def _prepare_coefficients(
         # (z-direction=x): that is Dx @ Dy = mesh.Dxy, not Dy @ Dx = mesh.Dyx.
         D2RZ = mesh.Dxy
 
+        derivatives: dict[str, np.ndarray] = {}
+
+        def derive(name: str, operator: sp.spmatrix, field: np.ndarray) -> None:
+            derivatives[name] = _recorded_derivative_matvec(stage, name, operator, field)
+
         model = model.lower()
         if model == "2d":
-            dUdx = _recorded_derivative_matvec(stage, "dUdx", Dx, U)
-            dUdy = _recorded_derivative_matvec(stage, "dUdy", Dy, U)
-            dVdx = _recorded_derivative_matvec(stage, "dVdx", Dx, V)
-            dVdy = _recorded_derivative_matvec(stage, "dVdy", Dy, V)
-            dWdx = _recorded_derivative_matvec(stage, "dWdx", Dx, W)
-            dWdy = _recorded_derivative_matvec(stage, "dWdy", Dy, W)
-            dRHOdx = _recorded_derivative_matvec(stage, "dRHOdx", Dx, RHO)
-            dRHOdy = _recorded_derivative_matvec(stage, "dRHOdy", Dy, RHO)
-            dTdx = _recorded_derivative_matvec(stage, "dTdx", Dx, T)
-            dTdy = _recorded_derivative_matvec(stage, "dTdy", Dy, T)
-            dPdx = _recorded_derivative_matvec(stage, "dPdx", Dx, P)
-            dPdy = _recorded_derivative_matvec(stage, "dPdy", Dy, P)
-
-            d2Udx2 = _recorded_derivative_matvec(stage, "d2Udx2", D2x, U)
-            d2Udy2 = _recorded_derivative_matvec(stage, "d2Udy2", D2y, U)
-            d2Vdx2 = _recorded_derivative_matvec(stage, "d2Vdx2", D2x, V)
-            d2Vdy2 = _recorded_derivative_matvec(stage, "d2Vdy2", D2y, V)
-            d2Wdx2 = _recorded_derivative_matvec(stage, "d2Wdx2", D2x, W)
-            d2Wdy2 = _recorded_derivative_matvec(stage, "d2Wdy2", D2y, W)
-            d2Tdx2 = _recorded_derivative_matvec(stage, "d2Tdx2", D2x, T)
-            d2Tdy2 = _recorded_derivative_matvec(stage, "d2Tdy2", D2y, T)
-
-            d2Udxdy = _recorded_derivative_matvec(stage, "d2Udxdy", Dx, dUdy)
-            d2Vdxdy = _recorded_derivative_matvec(stage, "d2Vdxdy", Dx, dVdy)
-
-            _record_prepare_derivative_metrics(
-                stage,
-                {
-                    "dUdx": dUdx,
-                    "dUdy": dUdy,
-                    "dVdx": dVdx,
-                    "dVdy": dVdy,
-                    "dWdx": dWdx,
-                    "dWdy": dWdy,
-                    "dRHOdx": dRHOdx,
-                    "dRHOdy": dRHOdy,
-                    "dTdx": dTdx,
-                    "dTdy": dTdy,
-                    "dPdx": dPdx,
-                    "dPdy": dPdy,
-                    "d2Udx2": d2Udx2,
-                    "d2Udy2": d2Udy2,
-                    "d2Vdx2": d2Vdx2,
-                    "d2Vdy2": d2Vdy2,
-                    "d2Wdx2": d2Wdx2,
-                    "d2Wdy2": d2Wdy2,
-                    "d2Tdx2": d2Tdx2,
-                    "d2Tdy2": d2Tdy2,
-                    "d2Udxdy": d2Udxdy,
-                    "d2Vdxdy": d2Vdxdy,
-                },
-            )
+            fields = {"U": U, "V": V, "W": W, "RHO": RHO, "T": T, "P": P}
+            for name, field in fields.items():
+                derive(f"d{name}dx", Dx, field)
+                derive(f"d{name}dy", Dy, field)
+            for name in ("U", "V", "W", "T"):
+                derive(f"d2{name}dx2", D2x, fields[name])
+                derive(f"d2{name}dy2", D2y, fields[name])
+            derive("d2Udxdy", Dx, derivatives["dUdy"])
+            derive("d2Vdxdy", Dx, derivatives["dVdy"])
+            _record_prepare_derivative_metrics(stage, derivatives)
 
             coeffs = compute_cartesian_coefficients(
-                U=U,
-                V=V,
-                W=W,
-                RHO=RHO,
-                T=T,
+                **fields,
+                **derivatives,
                 MU=MU,
-                P=P,
                 kx=kx,
                 Re=Re,
                 Ma=Ma,
                 Pr=Pr,
                 kappa=kappa,
-                dUdx=dUdx,
-                dVdx=dVdx,
-                dWdx=dWdx,
-                dRHOdx=dRHOdx,
-                dTdx=dTdx,
-                dPdx=dPdx,
-                dUdy=dUdy,
-                dVdy=dVdy,
-                dWdy=dWdy,
-                dRHOdy=dRHOdy,
-                dTdy=dTdy,
-                dPdy=dPdy,
-                d2Udx2=d2Udx2,
-                d2Vdx2=d2Vdx2,
-                d2Wdx2=d2Wdx2,
-                d2Udy2=d2Udy2,
-                d2Vdy2=d2Vdy2,
-                d2Wdy2=d2Wdy2,
-                d2Tdx2=d2Tdx2,
-                d2Tdy2=d2Tdy2,
-                d2Udxdy=d2Udxdy,
-                d2Vdxdy=d2Vdxdy,
                 d2Wdxdy=unused_derivative,
                 dmudT=dmudT,
                 d2mudT2=d2mudT2,
@@ -921,93 +858,34 @@ def _prepare_coefficients(
 
         elif model == "axy":
             R = mesh.Y.ravel(order="F")[p]
-            U_c = baseflow.V.ravel(order="F")[p]
-            V_c = baseflow.W.ravel(order="F")[p]
-            W_c = baseflow.U.ravel(order="F")[p]
-
-            dUdr = _recorded_derivative_matvec(stage, "dUdr", Dy, U_c)
-            dVdr = _recorded_derivative_matvec(stage, "dVdr", Dy, V_c)
-            dWdr = _recorded_derivative_matvec(stage, "dWdr", Dy, W_c)
-            dRHOdr = _recorded_derivative_matvec(stage, "dRHOdr", Dy, RHO)
-            dTdr = _recorded_derivative_matvec(stage, "dTdr", Dy, T)
-            dUdz = _recorded_derivative_matvec(stage, "dUdz", Dx, U_c)
-            dVdz = _recorded_derivative_matvec(stage, "dVdz", Dx, V_c)
-            dWdz = _recorded_derivative_matvec(stage, "dWdz", Dx, W_c)
-            dRHOdz = _recorded_derivative_matvec(stage, "dRHOdz", Dx, RHO)
-            dTdz = _recorded_derivative_matvec(stage, "dTdz", Dx, T)
-
-            d2Udr2 = _recorded_derivative_matvec(stage, "d2Udr2", D2y, U_c)
-            d2Vdr2 = _recorded_derivative_matvec(stage, "d2Vdr2", D2y, V_c)
-            d2Wdr2 = _recorded_derivative_matvec(stage, "d2Wdr2", D2y, W_c)
-            d2Udz2 = _recorded_derivative_matvec(stage, "d2Udz2", D2x, U_c)
-            d2Vdz2 = _recorded_derivative_matvec(stage, "d2Vdz2", D2x, V_c)
-            d2Wdz2 = _recorded_derivative_matvec(stage, "d2Wdz2", D2x, W_c)
-
-            d2Udrz = _recorded_derivative_matvec(stage, "d2Udrz", Dx, dUdr)
-            d2Wdrz = _recorded_derivative_matvec(stage, "d2Wdrz", Dx, dWdr)
-            d2Tdr2 = _recorded_derivative_matvec(stage, "d2Tdr2", D2y, T)
-            d2Tdz2 = _recorded_derivative_matvec(stage, "d2Tdz2", D2x, T)
-
-            _record_prepare_derivative_metrics(
-                stage,
-                {
-                    "dUdr": dUdr,
-                    "dVdr": dVdr,
-                    "dWdr": dWdr,
-                    "dRHOdr": dRHOdr,
-                    "dTdr": dTdr,
-                    "dUdz": dUdz,
-                    "dVdz": dVdz,
-                    "dWdz": dWdz,
-                    "dRHOdz": dRHOdz,
-                    "dTdz": dTdz,
-                    "d2Udr2": d2Udr2,
-                    "d2Vdr2": d2Vdr2,
-                    "d2Wdr2": d2Wdr2,
-                    "d2Udz2": d2Udz2,
-                    "d2Vdz2": d2Vdz2,
-                    "d2Wdz2": d2Wdz2,
-                    "d2Udrz": d2Udrz,
-                    "d2Wdrz": d2Wdrz,
-                    "d2Tdr2": d2Tdr2,
-                    "d2Tdz2": d2Tdz2,
-                },
-            )
+            # Cylindrical (r, theta, z) components are the physical (v, w, u).
+            velocity = {"U": V, "V": W, "W": U}
+            fields = {**velocity, "RHO": RHO, "T": T}
+            for name, field in fields.items():
+                derive(f"d{name}dr", Dy, field)
+            for name, field in fields.items():
+                derive(f"d{name}dz", Dx, field)
+            for name, field in velocity.items():
+                derive(f"d2{name}dr2", D2y, field)
+            for name, field in velocity.items():
+                derive(f"d2{name}dz2", D2x, field)
+            derive("d2Udrz", Dx, derivatives["dUdr"])
+            derive("d2Wdrz", Dx, derivatives["dWdr"])
+            derive("d2Tdr2", D2y, T)
+            derive("d2Tdz2", D2x, T)
+            _record_prepare_derivative_metrics(stage, derivatives)
 
             coeffs = compute_cylindrical_coefficients(
-                U=U_c,
-                V=V_c,
-                W=W_c,
+                **fields,
+                **derivatives,
                 R=R,
-                RHO=RHO,
-                T=T,
                 MU=MU,
                 m=m,
                 Re=Re,
                 Ma=Ma,
                 Pr=Pr,
                 kappa=kappa,
-                dUdr=dUdr,
-                dVdr=dVdr,
-                dWdr=dWdr,
-                dRHOdr=dRHOdr,
-                dTdr=dTdr,
-                dUdz=dUdz,
-                dVdz=dVdz,
-                dWdz=dWdz,
-                dRHOdz=dRHOdz,
-                dTdz=dTdz,
-                d2Udr2=d2Udr2,
-                d2Vdr2=d2Vdr2,
-                d2Wdr2=d2Wdr2,
-                d2Tdr2=d2Tdr2,
-                d2Udz2=d2Udz2,
-                d2Vdz2=d2Vdz2,
-                d2Wdz2=d2Wdz2,
-                d2Tdz2=d2Tdz2,
-                d2Udrz=d2Udrz,
                 d2Vdrz=unused_derivative,
-                d2Wdrz=d2Wdrz,
                 dmudT=dmudT,
                 d2mudT2=d2mudT2,
                 matlab_parity_dmudt=matlab_parity_dmudt,
@@ -1504,21 +1382,6 @@ def _build_index_structure(mesh_idx: dict, ngp: int) -> dict:
     return idx
 
 
-def _row_scaled_derivative_csr(
-    coeff: np.ndarray,
-    cache: _CSRDerivativeCache,
-) -> sp.csr_matrix:
-    """Return ``diag(coeff) @ cache.csr`` without leaving CSR format."""
-    data = np.empty(cache.csr.nnz, dtype=complex)
-    np.multiply(coeff[cache.row_indices], cache.csr.data, out=data)
-    return sp.csr_matrix(
-        (data, cache.csr.indices, cache.csr.indptr),
-        shape=cache.csr.shape,
-        dtype=complex,
-        copy=False,
-    )
-
-
 def _build_block_csr(
     ngp: int,
     a0: np.ndarray,
@@ -1534,118 +1397,42 @@ def _build_block_csr(
     D2RZ: _CSRDerivativeCache | sp.spmatrix,
 ) -> sp.csr_matrix:
     """Build one ngp×ngp block in CSR format from row-scaled derivative terms."""
-    # Compute flags once to avoid scanning each coefficient array twice.
     has_a0 = np.any(a0)
-    has_ay = np.any(ay)
-    has_ax = np.any(ax)
-    has_ayy = np.any(ayy)
-    has_axx = np.any(axx)
-    has_axy = np.any(axy)
-
-    if not (has_a0 or has_ay or has_ax or has_ayy or has_axx or has_axy):
-        return sp.csr_matrix((ngp, ngp), dtype=complex)
-
-    dr_cache = _as_csr_derivative_cache(DR)
-    d2r_cache = _as_csr_derivative_cache(D2R)
-    dz_cache = _as_csr_derivative_cache(DZ)
-    d2z_cache = _as_csr_derivative_cache(D2Z)
-    d2rz_cache = _as_csr_derivative_cache(D2RZ)
-
-    derivative_terms = [
-        (has_ay, ay, dr_cache),
-        (has_ax, ax, dz_cache),
-        (has_ayy, ayy, d2r_cache),
-        (has_axx, axx, d2z_cache),
-        (has_axy, axy, d2rz_cache),
-    ]
     enabled_terms = [
-        (coeff, cache) for enabled, coeff, cache in derivative_terms if enabled and cache.csr.nnz
+        (coeff, _as_csr_derivative_cache(op))
+        for coeff, op in ((ay, DR), (ax, DZ), (ayy, D2R), (axx, D2Z), (axy, D2RZ))
+        if np.any(coeff)
     ]
     if not (has_a0 or enabled_terms):
         return sp.csr_matrix((ngp, ngp), dtype=complex)
 
-    contribution_count = int(has_a0) + len(enabled_terms)
-    if contribution_count <= 2:
-        block: sp.csr_matrix | None = None
-        term_count = 0
-        if has_a0:
-            index_dtype = np.int32 if ngp <= np.iinfo(np.int32).max else np.int64
-            block = sp.csr_matrix(
-                (
-                    np.array(a0, dtype=complex, copy=True),
-                    np.arange(ngp, dtype=index_dtype),
-                    np.arange(ngp + 1, dtype=index_dtype),
-                ),
-                shape=(ngp, ngp),
-                dtype=complex,
-                copy=False,
-            )
-            term_count = 1
-        for coeff, cache in enabled_terms:
-            term = _row_scaled_derivative_csr(coeff, cache)
-            block = term if block is None else block + term
-            term_count += 1
-        if block is None:
-            return sp.csr_matrix((ngp, ngp), dtype=complex)
-        if term_count == 1 and not has_a0:
-            # ``term`` shares derivative-cache indices/indptr; detach before cleanup.
-            block = block.copy()
-    else:
-        # CSR-native direct fill: build this block's indptr/indices per call.
-        # Deliberately NOT memoized across calls — a module cache keyed on object
-        # ids / buffer addresses is unsafe under allocator address reuse (a freed
-        # derivative cache's address can serve a different sparsity pattern,
-        # silently returning an operator with a different sparsity). The per-call layout cost is O(nnz)
-        # arithmetic with no COO sort, which is the actual win over the old path.
-        row_nnz = np.zeros(ngp, dtype=np.int64)
-        if has_a0:
-            row_nnz += 1
-        for _, cache in enabled_terms:
-            row_nnz += cache.row_nnz
-        total_nnz = int(row_nnz.sum())
-        if total_nnz == 0:
-            return sp.csr_matrix((ngp, ngp), dtype=complex)
+    # Fill indptr/indices per call. Deliberately NOT memoized across calls: a
+    # module cache keyed on object ids or buffer addresses is unsafe under
+    # allocator address reuse (a freed derivative cache's address can serve a
+    # different sparsity pattern and silently change the operator).
+    row_nnz = np.full(ngp, int(has_a0), dtype=np.int64)
+    for _, cache in enabled_terms:
+        row_nnz += cache.row_nnz
+    indptr = np.concatenate(([0], np.cumsum(row_nnz)))
+    total_nnz = int(indptr[-1])
+    index_dtype = np.int32 if max(total_nnz, ngp) <= np.iinfo(np.int32).max else np.int64
+    indices = np.empty(total_nnz, dtype=index_dtype)
+    data = np.empty(total_nnz, dtype=complex)
 
-        index_dtype = np.int32 if max(total_nnz, ngp) <= np.iinfo(np.int32).max else np.int64
-        indptr64 = np.empty(ngp + 1, dtype=np.int64)
-        indptr64[0] = 0
-        np.cumsum(row_nnz, out=indptr64[1:])
-        indptr = indptr64.astype(index_dtype, copy=True)
-        indices = np.empty(total_nnz, dtype=index_dtype)
-        row_offsets = np.zeros(ngp, dtype=np.int64)
-        diag_positions = None
+    next_free = indptr[:-1].copy()
+    if has_a0:
+        indices[next_free] = np.arange(ngp, dtype=index_dtype)
+        data[next_free] = a0
+        next_free += 1
+    for coeff, cache in enabled_terms:
+        # Entry e of a derivative row moves by the offset of that row.
+        row_shift = next_free - cache.csr.indptr[:-1]
+        positions = np.arange(cache.csr.nnz, dtype=np.int64) + row_shift[cache.row_indices]
+        indices[positions] = cache.csr.indices
+        data[positions] = coeff[cache.row_indices] * cache.csr.data
+        next_free += cache.row_nnz
 
-        if has_a0:
-            diag_positions = indptr64[:-1].copy()
-            indices[diag_positions] = np.arange(ngp, dtype=index_dtype)
-            row_offsets += 1
-
-        term_positions = []
-        for _, cache in enabled_terms:
-            term_starts = indptr64[:-1] + row_offsets
-            within_row = (
-                np.arange(cache.csr.nnz, dtype=np.int64) - cache.csr.indptr[cache.row_indices]
-            )
-            positions = term_starts[cache.row_indices] + within_row
-            indices[positions] = cache.csr.indices
-            term_positions.append(positions)
-            row_offsets += cache.row_nnz
-
-        data = np.empty(indices.size, dtype=complex)
-        if diag_positions is not None:
-            data[diag_positions] = a0
-
-        for (coeff, cache), positions in zip(enabled_terms, term_positions, strict=True):
-            term_data = np.empty(cache.csr.nnz, dtype=complex)
-            np.multiply(coeff[cache.row_indices], cache.csr.data, out=term_data)
-            data[positions] = term_data
-
-        block = sp.csr_matrix(
-            (data, indices.copy(), indptr.copy()),
-            shape=(ngp, ngp),
-            dtype=complex,
-            copy=False,
-        )
+    block = sp.csr_matrix((data, indices, indptr.astype(index_dtype)), shape=(ngp, ngp))
     block.sum_duplicates()
     block.eliminate_zeros()
     block.sort_indices()
