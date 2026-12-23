@@ -350,13 +350,7 @@ def _compute_resolvent_svd_residuals_from_apply(
         # to maintain consistency, regardless of the forcing norm choice.
         return float(np.sqrt(max(np.real(residual.conj() @ residual), 0.0)))
 
-    # Select the norm function based on forcing_norm
-    if forcing_norm == "chu":
-        norm_fn = _w_norm
-        denominator_norm_fn = _w_norm
-    else:  # forcing_norm == "l2"
-        norm_fn = _l2_norm
-        denominator_norm_fn = _l2_norm
+    norm_fn = _w_norm if forcing_norm == "chu" else _l2_norm
 
     for i in range(n_modes):
         sigma = gains[i]
@@ -367,7 +361,7 @@ def _compute_resolvent_svd_residuals_from_apply(
         # For properly normalised forcing modes this equals 1, but computing it
         # keeps the residuals meaningful after any filter projection or small
         # eigensolver normalization drift.
-        norm_v = max(denominator_norm_fn(v_i), 1e-300)
+        norm_v = max(norm_fn(v_i), 1e-300)
 
         Hv = apply_H(v_i)
         rho_fwd[i] = norm_fn(Hv - sigma * u_i) / (sigma * norm_v)

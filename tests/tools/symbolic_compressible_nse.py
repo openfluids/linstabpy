@@ -9,7 +9,7 @@ import ast
 import json
 import re
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -32,7 +32,7 @@ _CYLINDRICAL_TO_PHYSICAL = [0, 2, 3, 1, 4]
 
 
 def _now_utc() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def cartesian_symbol_table() -> dict[str, sp.Symbol]:

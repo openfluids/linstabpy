@@ -302,8 +302,9 @@ def create_distributed_aij(
                 d_arr = d_arr[r0:r1]
             if o_arr.size == nrows:
                 o_arr = o_arr[r0:r1]
-            np.clip(d_arr, 0, local_ncols, out=d_arr)
-            np.clip(o_arr, 0, max(offdiag_ncols, 1), out=o_arr)
+            # Clip into new arrays: callers may pass one array for both blocks.
+            d_arr = np.clip(d_arr, 0, local_ncols)
+            o_arr = np.clip(o_arr, 0, max(offdiag_ncols, 1))
             matrix.setPreallocationNNZ((d_arr.astype(PETSc.IntType), o_arr.astype(PETSc.IntType)))
             # Per-row counts are upper-bound estimates; allow PETSc to
             # dynamically reallocate the few rows where the estimate is
@@ -407,15 +408,13 @@ def insert_local_csr_rows(
             f"Row block [{row_start}, {row_stop}) is outside local ownership [{r0}, {r1})"
         )
 
-    for local_i in range(csr.shape[0]):
-        global_i = row_start + local_i
-        p0 = int(csr.indptr[local_i])
-        p1 = int(csr.indptr[local_i + 1])
-        if p1 == p0:
-            continue
-        cols = csr.indices[p0:p1]
-        vals = csr.data[p0:p1]
-        matrix.setValues(global_i, cols, vals, addv=PETSc.InsertMode.INSERT_VALUES)
+    matrix.setValuesIJV(
+        csr.indptr.astype(PETSc.IntType, copy=False),
+        csr.indices.astype(PETSc.IntType, copy=False),
+        csr.data,
+        addv=PETSc.InsertMode.INSERT_VALUES,
+        rowmap=np.arange(row_start, row_stop, dtype=PETSc.IntType),
+    )
 
 
 def assemble_matrix(matrix: PETSc.Mat) -> PETSc.Mat:

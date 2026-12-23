@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -93,6 +94,31 @@ def test_load_case_fields_can_refuse_asymmetric_stride(tmp_path: Path) -> None:
             stride_eta=1,
             refuse_asymmetric_stride=True,
         )
+
+
+def test_read_grid_fields_closes_the_npz(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from linstabpy.baseflow import grid_fields
+
+    opened: list[Any] = []
+    real_load = np.load
+
+    def recording_load(*args: Any, **kwargs: Any) -> Any:
+        opened.append(real_load(*args, **kwargs))
+        return opened[-1]
+
+    monkeypatch.setattr(grid_fields.np, "load", recording_load)
+    packed = tmp_path / "fields.npz"
+    np.savez(packed, **{name: np.ones((2, 3)) for name in grid_fields.FIELD_NAMES})
+    fields = grid_fields.read_grid_fields(packed)
+    assert set(fields) == set(grid_fields.FIELD_NAMES)
+    np.savez(packed, x=np.ones((2, 3)))
+    with pytest.raises(FileNotFoundError, match="missing fields"):
+        grid_fields.read_grid_fields(packed)
+    np.savez(packed, **{name: np.ones(3) for name in grid_fields.FIELD_NAMES})
+    with pytest.raises(ValueError, match="must be 2-D"):
+        grid_fields.read_grid_fields(packed)
+    # NpzFile.close() clears the file handle.
+    assert [npz.fid for npz in opened] == [None, None, None]
 
 
 def test_read_grid_fields_rejects_bad_sources(tmp_path: Path) -> None:

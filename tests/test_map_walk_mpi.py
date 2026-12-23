@@ -10,7 +10,7 @@ import textwrap
 
 import pytest
 
-from tests.mpi_helpers import run_mpi_python
+from tests.mpi_helpers import parse_mpi_reports, run_mpi_python
 
 _TIMEOUT_S = 60
 
@@ -99,7 +99,7 @@ def _reports(script: str) -> list[dict]:
             tail = tail.decode("utf-8", errors="replace")
         pytest.fail("ranks took different branches and the run timed out\n" + tail[-2000:])
     assert proc.returncode == 0, f"rc={proc.returncode}\n{proc.stderr}"
-    reports = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
+    reports = parse_mpi_reports(proc.stdout)
     assert len(reports) == 2, proc.stdout
     return sorted(reports, key=lambda item: item["rank"])
 

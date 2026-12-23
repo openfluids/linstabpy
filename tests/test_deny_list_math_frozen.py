@@ -65,6 +65,13 @@ def _strip_leading_docstring(body: list[ast.stmt]) -> list[ast.stmt]:
     return body
 
 
+class Load(ast.expr_context):
+    """Stand-in for ``ast.Load``, which ``ast.dump`` omits since Python 3.15.
+
+    It prints as ``Load()`` on every version, so the recorded signatures hold.
+    """
+
+
 class _MathBodyNormalizer(ast.NodeTransformer):
     """Drop imports (at every nesting level) and docstrings; keep executable math.
 
@@ -92,6 +99,9 @@ class _MathBodyNormalizer(ast.NodeTransformer):
 
     def visit_ImportFrom(self, node: ast.ImportFrom):  # noqa: N802
         return None
+
+    def visit_Load(self, node: ast.Load) -> Load:  # noqa: N802
+        return Load()
 
     def _scope(self, node: ast.AST) -> ast.AST:
         self.generic_visit(node)  # recurse first: removes imports at all depths
