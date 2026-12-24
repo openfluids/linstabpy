@@ -343,13 +343,14 @@ def test_unknown_nested_key_is_reported(cfg: dict, path: str, suggestion: str | 
         assert f"did you mean {suggestion!r}?" in message
 
 
-def test_nested_check_covers_every_key_the_command_reads() -> None:
-    """Each literal path that driver/run.py reads must pass the nested check."""
+def test_nested_check_covers_the_literal_paths_of_the_command() -> None:
+    """Paths written as literals in driver/run.py for five blocks must pass the check."""
     import re
 
-    import linstabpy.driver.run as run
+    import linstabpy
 
-    source = Path(run.__file__).read_text(encoding="utf-8")
+    # Read the source instead of importing it: the import needs PETSc.
+    source = (Path(linstabpy.__file__).parent / "driver" / "run.py").read_text(encoding="utf-8")
     paths = set(re.findall(r'"((?:paths|physics|numerics|analysis|bc)\.[A-Za-z_0-9.]+)"', source))
     assert len(paths) > 25
     for path in paths:

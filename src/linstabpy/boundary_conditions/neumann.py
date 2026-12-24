@@ -150,7 +150,8 @@ def _build_neumann_rows(
         x_xi, x_eta, y_xi, y_eta = mesh.J11, mesh.J12, mesh.J21, mesh.J22
     else:
         # mesh.Dx and mesh.Dy are physical derivatives, so these terms are the
-        # identity and the rows impose dq/dx or dq/dy. On a sloped boundary that
+        # identity (zero on a masked line that is too short for a stencil) and
+        # the rows impose dq/dx or dq/dy. On a sloped boundary that
         # is not the normal derivative: use curvilinear_normals=True there.
         x_flat = mesh.X.ravel(order="F")[mesh.used_ind]
         y_flat = mesh.Y.ravel(order="F")[mesh.used_ind]
