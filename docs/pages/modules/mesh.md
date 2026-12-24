@@ -203,6 +203,8 @@ Integration weights accumulate 1-D SBP norm factors along each line (diagonal-no
 
 ## SBP Operators
 
+The derivative tables of orders 2 to 8 are proved with Lean 4: see [`proofs/`](https://github.com/openfluids/linstabpy/tree/main/proofs).
+
 ### Theory and references
 
 Diagonal-norm SBP operators of interior order \(2p\) use boundary closures of order \(p\). The first-derivative operator satisfies the discrete integration-by-parts identity
