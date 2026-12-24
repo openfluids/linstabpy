@@ -712,6 +712,11 @@ class TestMeshMasking:
         y = Y_new.ravel(order="F")[ordered.used_ind]
         np.testing.assert_allclose(ordered.Dy @ y, 1.0, atol=1e-10)
 
+    def test_mask_accepts_a_uniform_mesh_far_from_the_origin(self):
+        """Rounded coordinates are not a deformation."""
+        mesh = Mesh.create((1e5, 1e5 + 1.0), (-1e5, 1.0 - 1e5), nx=1001, ny=8, fd_order=2)
+        assert mesh.mask(np.ones(mesh.X.shape, dtype=bool)).ngp == mesh.ngp
+
     @pytest.mark.parametrize("strip", [1, 2, 3])
     def test_short_strips_keep_a_weight_of_cell_size(self, strip):
         """A strip narrower than the stencil gets a weight of order dx dy."""

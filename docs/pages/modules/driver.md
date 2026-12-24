@@ -251,7 +251,7 @@ Frozen dataclasses (`_AssemblyStageResult`, `_ResolventStageResult`, `_Stability
 
 #### Operator and numerics policies owned by the driver
 
-- **Alpha filter** is an operator-level property. Earlier code silently forced `"none"` on EVP-only runs; that produced pixel-scale sawtooth [eigenvectors](https://grokipedia.com/page/Eigenvalues_and_eigenvectors). The driver now honors the configured value for every stage.
+- **Alpha filter** acts in the resolvent only. An eigenvalue run ignores `numerics.alpha_filter`; use operator dissipation there.
 - **Dissipation** uses nested `numerics.operator_dissipation` with per-stage `apply_to_stability` / `apply_to_resolvent`. Effective epsilons:
   - `eps_stab = epsilon if enabled and apply_to_stability else 0`
   - `eps_resolv = epsilon if enabled and apply_to_resolvent else 0`

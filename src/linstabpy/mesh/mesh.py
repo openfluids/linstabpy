@@ -996,11 +996,12 @@ class Mesh:
         dx = self.X[0, 1] - self.X[0, 0] if self.X.shape[1] > 1 else 1.0
         dy = self.Y[1, 0] - self.Y[0, 0] if self.Y.shape[0] > 1 else 1.0
         # The operators are rebuilt below from one dx and one dy.
-        uniform_x = self.X[0, 0] + dx * np.arange(self.X.shape[1])
-        uniform_y = self.Y[0, 0] + dy * np.arange(self.Y.shape[0])[:, None]
+        # rtol covers the rounding of coordinates far from the origin.
+        uniform_x = np.linspace(self.X[0, 0], self.X[0, -1], self.X.shape[1])
+        uniform_y = np.linspace(self.Y[0, 0], self.Y[-1, 0], self.Y.shape[0])[:, None]
         if not (
-            np.allclose(self.X, uniform_x, rtol=0.0, atol=1e-6 * abs(dx))
-            and np.allclose(self.Y, uniform_y, rtol=0.0, atol=1e-6 * abs(dy))
+            np.allclose(self.X, uniform_x, rtol=1e-15, atol=1e-6 * abs(dx))
+            and np.allclose(self.Y, uniform_y, rtol=1e-15, atol=1e-6 * abs(dy))
         ):
             raise ValueError(
                 "mask() needs the uniform mesh of Mesh.create(); this mesh is deformed. "

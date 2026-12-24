@@ -229,7 +229,7 @@ _FROZEN_SIGNATURES = {
     # dy/2 instead of 1, so W, W_symm, W_asymm change on masks with such strips and nowhere
     # else; Mesh.mask warns. (b) Mesh.mask refuses a deformed mesh: it rebuilt the operators
     # with one constant spacing. Tests: test_mesh.py::TestMeshMasking (failing before).
-    "mesh": "2156f022379f4f7357755f941be33f6bea3af25ead996c1eec3433fae0e2ec84",
+    "mesh": "982244ba9aff205f811433a82ab0087e8cb6a8e51f1d1eca48b88d0143b3fe29",
     # sbp re-hashed again 2026-10-22: build_sbp_pole_matrices and
     # build_sbp_dissipation_matrices refuse n < min_points like build_sbp_matrix.
     # Guard statements only; no operator value changes (full suite green).
