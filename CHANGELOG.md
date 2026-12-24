@@ -7,6 +7,15 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-24
+
+No result changes.
+
+### Added
+
+- `proofs/sbp_lean.py` proves the SBP tables of orders 2, 4, 6 and 8 with Lean 4: positive norm, summation by parts, and exactness on polynomials. A test checks that the assembled matrices hold these tables.
+- New tests check the same statements in exact fractions, without Lean. The older tests accepted a wrong boundary table of the second derivative when each row still summed to zero. The shipped tables are correct.
+
 ## [1.0.5] - 2026-12-24
 
 This version corrects mistakes that changed results. Run a case again if it uses `physics.sponge`, operator dissipation at order 6, a masked mesh, or a Neumann rule on a sloped wall.
@@ -1618,7 +1627,8 @@ work — an MPI vector that was replicated across ranks instead of distributed, 
 SVD resolvent-postcheck residual that was not energy-norm consistent, and a
 relocated run-kit path. Prefer `0.0.3` or later.
 
-[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.5...HEAD
+[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.6...HEAD
+[1.0.6]: https://github.com/openfluids/linstabpy/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/openfluids/linstabpy/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/openfluids/linstabpy/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/openfluids/linstabpy/compare/v1.0.2...v1.0.3
