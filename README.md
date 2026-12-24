@@ -668,17 +668,15 @@ dmudT*  = d(mu/mu_0) / d(T*)  =  (dmu/dT_dim) * T_0 / mu_0
 d2mudT2* = (d2mu/dT_dim**2) * T_0**2 / mu_0
 ```
 
-**The `linstabpy` command sets these derivatives to zero by default**, so viscosity
-and conductivity do not respond to temperature perturbations. For the full
-linearization, write in the case file:
+Viscosity and conductivity respond to temperature perturbations through these
+derivatives. Versions 1.0.6 and older set them to zero in the `linstabpy` command.
+To repeat such a result, or to compare with the MATLAB exports, write in the case
+file:
 
 ```yaml
 physics:
-  zero_mu_t_derivs: false
+  zero_mu_t_derivs: true
 ```
-
-`linstabpy.driver.run` uses the same default. `sutherland_air` itself keeps the
-derivatives. For compressible flows with strong heating, set the key and compare.
 
 ### LES vs linstabpy convention notes
 

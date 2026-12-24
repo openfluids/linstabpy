@@ -1223,11 +1223,15 @@ def run() -> None:
             f"transition_fraction={od_transition_fraction}, endpoint_exponent={od_endpoint_exponent}, "
             f"interior_value={od_interior_value}"
         )
-    # MATLAB export note:
-    # case_inputs_used.mat stores uppercase dMUdT/d2MUdT2 as zeros; GetLinProblem.m
-    # consumes those names in getCoeffsLaminar_Cartesian.m. Keep this default True
-    # for strict parity with the exported reference matrices/spectrum.
-    zero_mu_t_derivs = bool(cfg("physics.zero_mu_t_derivs", True))
+    # The full linearization keeps dmu/dT and d2mu/dT2. The MATLAB exports store
+    # them as zeros, so a comparison with those spectra needs the key set to true.
+    if cfg("physics.zero_mu_t_derivs", None) is None:
+        _log(
+            "physics.zero_mu_t_derivs is not set: the viscosity responds to temperature "
+            "perturbations. Versions 1.0.6 and older set these derivatives to zero. "
+            "Set the key to true for those results."
+        )
+    zero_mu_t_derivs = bool(cfg("physics.zero_mu_t_derivs", False))
     # MATLAB stability convention:
     #   L0_matlab = L0 / (-1i)  => omega = eig(L0_matlab) = eig(1j * L0)
     # Keep this as default for parity with exported MATLAB spectrum.
