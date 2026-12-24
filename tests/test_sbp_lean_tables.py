@@ -71,12 +71,21 @@ def _is_exact(D: np.ndarray, derivative: int, i: int, degree: int) -> bool:
 
 
 def _second_derivative_holds(order: int, H: np.ndarray, D2: np.ndarray) -> bool:
-    """H D2 is symmetric away from the end rows, and each row has its accuracy."""
-    inner = (H[:, None] * D2)[1:-1, 1:-1]
-    rows = len(sbp_lean.read_norms()[order])
-    return bool((inner == inner.T).all()) and all(
-        _is_exact(D2, 2, i, order + 1 if rows <= i < len(H) - rows else order // 2 + 1)
-        for i in range(len(H))
+    """H D2 = -M + B S: M is symmetric, S is a first derivative, D2 has its accuracy."""
+    HD2 = H[:, None] * D2
+    skew = HD2 - HD2.T
+    n, rows = len(H), len(sbp_lean.read_norms()[order])
+    # The end rows of S are what breaks the symmetry. Each row of a derivative sums to zero.
+    S = np.full((n, n), Fraction(0), dtype=object)
+    S[0], S[-1] = -skew[0], skew[-1]
+    S[0, 0], S[-1, -1] = -S[0].sum(), -S[-1].sum()
+    return (
+        bool((skew[1:-1, 1:-1] == 0).all())
+        and all(_is_exact(S, 1, i, order // 2 + 1) for i in (0, n - 1))
+        and all(
+            _is_exact(D2, 2, i, order + 1 if rows <= i < n - rows else order // 2 + 1)
+            for i in range(n)
+        )
     )
 
 
