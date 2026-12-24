@@ -22,7 +22,7 @@ through to the solver stack; there is no `--config` flag. Unknown
 did-you-mean hint (registry: `src/linstabpy/config/env_registry.py`) and are ignored.
 
 Cache: rank 0 loads the existing output NPZ (if any) and compares its
-stored config hash + git SHA. Match prints `Cache valid` and skips the
+stored config hash + linstabpy version + git SHA. Match prints `Cache valid` and skips the
 compute. In sweeps, use one output path per run or export
 `LINSTABPY_FORCE_RECOMPUTE=1` deliberately.
 

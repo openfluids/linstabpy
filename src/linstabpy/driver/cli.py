@@ -13,6 +13,7 @@ from importlib import metadata
 
 import numpy as np
 
+import linstabpy
 from linstabpy.config.env_registry import find_unknown_env_vars, warn_unknown_env_vars
 from linstabpy.utils.yaml_io import load_config
 
@@ -210,7 +211,19 @@ def main(argv: Sequence[str] | None = None) -> None:
                         .item()
                         .decode("utf-8", errors="replace")
                     )
-                    if cached_hash != current_hash:
+                    cached_version = (
+                        data.get("provenance_linstabpy_version", np.bytes_(b""))
+                        .item()
+                        .decode("utf-8", errors="replace")
+                    )
+                    if cached_version != linstabpy.__version__:
+                        print(
+                            "linstabpy version mismatch "
+                            f"(cached={cached_version or 'before 1.0.5'!r}, "
+                            f"current={linstabpy.__version__!r}), recomputing."
+                        )
+                        need_recompute = True
+                    elif cached_hash != current_hash:
                         print(
                             "Config hash mismatch "
                             f"(cached={cached_hash!r}, current={current_hash!r}), "

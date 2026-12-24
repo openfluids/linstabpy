@@ -77,7 +77,7 @@ Each expensive stage records wall time and RSS delta, and long stages emit perio
 - Git SHA in provenance and default output filenames
 - Fixed `RUNTIME_NPZ_CONTRACT_KEYS`
 - Metrics schema groups: provenance, problem, cost, quality
-- CLI cache check: reuse NPZ when config hash and git SHA still match
+- CLI cache check: reuse NPZ when config hash, linstabpy version and git SHA still match
 
 ## Runtime Flow
 
@@ -180,6 +180,7 @@ omega, modes = linstabpy.temporal_eigenvalues(...)
 4. On rank 0, decide whether to recompute:
    - `LINSTABPY_FORCE_RECOMPUTE` in `{1, true, yes, on}` → always recompute
    - Else try `load_results(output_npz)` and compare:
+     - `provenance_linstabpy_version` vs the installed version
      - `provenance_config_hash` vs current `_config_hash(config)[:16]`
      - `provenance_linstabpy_git_sha` vs `_git_head_sha()`
    - Missing/invalid cache → recompute
@@ -207,7 +208,6 @@ The cache check reads the config path from `LINSTABPY_CASE_CONFIG`, as the drive
 | `_config_hash(dict)` | SHA-256 of sorted-key JSON |
 | `_log` / `_log_stage` | Rank-0 progress and machine-parseable stage lines |
 | `_stage_heartbeat` | Daemon thread "still alive" logs (default 30 s) |
-| `_effective_alpha_filter` | Operator-level filter; **not** stage-dependent |
 
 **Important environment variables:**
 
@@ -251,7 +251,7 @@ Frozen dataclasses (`_AssemblyStageResult`, `_ResolventStageResult`, `_Stability
 
 #### Operator and numerics policies owned by the driver
 
-- **Alpha filter** is an operator-level property. Earlier code silently forced `"none"` on EVP-only runs; that produced pixel-scale sawtooth [eigenvectors](https://grokipedia.com/page/Eigenvalues_and_eigenvectors). The driver now honors the configured value for every stage.
+- **Alpha filter** acts in the resolvent only. An eigenvalue run ignores `numerics.alpha_filter`; use operator dissipation there.
 - **Dissipation** uses nested `numerics.operator_dissipation` with per-stage `apply_to_stability` / `apply_to_resolvent`. Effective epsilons:
   - `eps_stab = epsilon if enabled and apply_to_stability else 0`
   - `eps_resolv = epsilon if enabled and apply_to_resolvent else 0`
@@ -414,5 +414,5 @@ Each run also records effective dissipation, backend provenance, acceptance indi
 2. **New analysis stages** should follow the existing pattern: frozen result dataclass, `_stage_*` function, heartbeat + `_log_stage`, empty defaults when disabled, payload group keys added to `RUNTIME_NPZ_CONTRACT_KEYS` and metrics schema as needed.
 3. **`run.py` size** is the main architectural pressure. Stage functions already form extraction seams (prep / assemble / stability / resolvent / emit) behind a single `run()` façade.
 4. **Advisories must stay pure** so they remain unit-testable without MPI. Prefer teaching effective values over requested values.
-5. **Do not reintroduce stage-dependent alpha-filter overrides**; the filter is part of the discrete operator identity.
+5. **The alpha-filter acts in the resolvent only.** An eigenvalue run ignores `numerics.alpha_filter`.
 6. **Root-assembly + resolvent** remains unsupported; document any future dual-path carefully for MPI collectives and matrix ownership.

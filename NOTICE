@@ -36,17 +36,17 @@ Modifications made by the linstabpy authors (2026):
     MATLAB's `eigs` and built-in sparse stack.
   - Extension to fd2/fd4/fd6/fd8 SBP-MSN operators with optional
     operator dissipation.
-  - JSONC-driven configuration system.
+  - YAML-driven configuration system.
   - Test infrastructure and CI.
 
 When using linstabpy in published work, please cite the LinStabPy
-paper (Hamada et al., under revision) together with the LinStab2D
+paper (Hamada et al., 2027) together with the LinStab2D
 methodology paper:
 
   Hamada, G. Y. R., Wolf, W. R., Junqueira-Junior, C., Robinet, J.-C.
   & Frantz, R. A. S. LinStabPy: an efficient Python framework for
   compressible stability and resolvent analysis. Theor. Comput. Fluid
-  Dyn. (under revision, 2026).
+  Dyn. 41, 1 (2027). doi:10.1007/s00162-026-00806-z
 
   Martini, E. & Schmidt, O. T. LinStab2D: stability and resolvent
   analysis of compressible viscous flows in MATLAB. Theor. Comput.

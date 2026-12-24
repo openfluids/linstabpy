@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from linstabpy.config import ConfigValidationError, validate_config
-from linstabpy.config.schema import TOP_LEVEL_ALLOWED
+from linstabpy.config.schema import TOP_LEVEL_ALLOWED, unknown_nested_keys
 from linstabpy.utils.yaml_io import load_config
 
 
@@ -147,7 +147,9 @@ def test_no_false_positives_on_shipped_configs() -> None:
     assert any(path.parts[0] == "examples" for path in relative_config_paths)
 
     for path in config_paths:
-        validate_config(load_config(path), source=str(path))
+        config = load_config(path)
+        validate_config(config, source=str(path))
+        assert unknown_nested_keys(config) == [], path
 
 
 def test_unknown_key_suggests_close_match() -> None:
@@ -310,3 +312,122 @@ def test_driver_refuses_matlab_sponge_without_its_file(
 
     with pytest.raises(ConfigValidationError, match=r"use_matlab_sponge_aux is true"):
         run_module.run()
+
+
+@pytest.mark.parametrize(
+    ("cfg", "path", "suggestion"),
+    [
+        ({"physics": {"Macch": 0.5}}, "physics.Macch", None),
+        ({"physics": {"zero_mu_t_deriv": False}}, "physics.zero_mu_t_deriv", "zero_mu_t_derivs"),
+        ({"physics": {"sponge": {"amplitude": 0.1}}}, "physics.sponge.amplitude", None),
+        ({"numerics": {"fd_ordr": 6}}, "numerics.fd_ordr", "fd_order"),
+        (
+            {"numerics": {"operator_dissipation": {"epsilom": 0.1}}},
+            "numerics.operator_dissipation.epsilom",
+            "epsilon",
+        ),
+        ({"analysis": {"run_resolvnt": False}}, "analysis.run_resolvnt", "run_resolvent"),
+        ({"bc": {"penaltyy": 1e4}}, "bc.penaltyy", "penalty"),
+        ({"bc": {"recipe": [{"border": "b"}]}}, "bc.recipe[].border", "borders"),
+        (
+            {"preprocess": {"sponge": {"boundary": {"point": [1, 0, 0, 0]}}}},
+            "preprocess.sponge.boundary.point",
+            "points",
+        ),
+    ],
+)
+def test_unknown_nested_key_is_reported(cfg: dict, path: str, suggestion: str | None) -> None:
+    (message,) = unknown_nested_keys(cfg)
+    assert path in message
+    if suggestion is not None:
+        assert f"did you mean {suggestion!r}?" in message
+
+
+def test_nested_check_covers_the_literal_paths_of_the_command() -> None:
+    """Paths written as literals in driver/run.py for five blocks must pass the check."""
+    import re
+
+    import linstabpy
+
+    # Read the source instead of importing it: the import needs PETSc.
+    source = (Path(linstabpy.__file__).parent / "driver" / "run.py").read_text(encoding="utf-8")
+    paths = set(re.findall(r'"((?:paths|physics|numerics|analysis|bc)\.[A-Za-z_0-9.]+)"', source))
+    assert len(paths) > 25
+    for path in paths:
+        cfg: dict = {}
+        node = cfg
+        *parents, leaf = path.split(".")
+        for name in parents:
+            node = node.setdefault(name, {})
+        node[leaf] = None
+        assert unknown_nested_keys(cfg) == [], path
+
+
+def test_command_warns_about_an_unknown_nested_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("petsc4py")
+    import linstabpy.driver.run as run
+
+    path = tmp_path / "case.yaml"
+    path.write_text("physics:\n  zero_mu_t_deriv: false\n", encoding="utf-8")
+    messages: list[str] = []
+    monkeypatch.setenv("LINSTABPY_CASE_CONFIG", str(path))
+    monkeypatch.setattr(run, "_log", messages.append)
+    run._stage_load_runtime_config()
+    (warning,) = [m for m in messages if m.startswith("WARNING")]
+    assert "did you mean 'zero_mu_t_derivs'?" in warning
+
+
+@pytest.mark.parametrize("stored_sponge", [False, True])
+def test_native_sponge_damps_the_named_edge_and_warns_when_it_replaces_another(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stored_sponge: bool
+) -> None:
+    pytest.importorskip("petsc4py")
+    import numpy as np
+
+    import linstabpy.driver.run as run
+
+    X, Y = np.meshgrid(np.linspace(0.0, 4.0, 41), np.linspace(0.0, 1.0, 21))
+    one = np.ones_like(X)
+    np.savez(
+        tmp_path / "case.npz",
+        # A packed case stores x along the first axis; the driver transposes it.
+        **{"x": X.T, "y": Y.T, "rho": one.T, "u": one.T, "v": 0 * one.T, "w": 0 * one.T},
+        **{"T": one.T, "sponge": 0.5 * stored_sponge * one.T},
+    )
+    messages: list[str] = []
+    monkeypatch.setattr(run, "_log", messages.append)
+    case = run._stage_load_case(
+        case_dir=tmp_path / "case.npz",
+        Re=100.0,
+        Ma=0.3,
+        Pr=0.7,
+        kappa=1.4,
+        T_0=300.0,
+        stride_ksi=1,
+        stride_eta=1,
+        zero_spanwise=False,
+        sponge_mat_path=None,
+        prefer_matlab_sponge_aux=False,
+        native_sponge_enabled=True,
+        sponge_cfg={
+            "enabled": True,
+            "type": "smooth",
+            "amp_dir": [0.0, 1.0, 0.0, 0.0],
+            "width_dir": [0.0, 0.5, 0.0, 0.0],
+        },
+        preprocess_cfg=None,
+        zero_mu_t_derivs=True,
+        heartbeat_seconds=0.0,
+    )
+    np.testing.assert_allclose(case.sponge[case.X == 4.0], 1.0)
+    assert np.all(case.sponge[case.X < 3.4] == 0.0)
+    assert any("physics.sponge replaces" in m for m in messages) is stored_sponge
+
+
+def test_sawtooth_case_uses_the_wall_normal_on_its_sloped_wall() -> None:
+    root = Path(__file__).resolve().parents[1] / "examples" / "sawtooth"
+    recipe = load_config(root / "sawtooth_evp.yaml")["bc"]["recipe"]
+    (wall,) = [r for r in recipe if r["type"] == "neumann" and "b" in r["borders"]]
+    assert wall["curvilinear_normals"] is True

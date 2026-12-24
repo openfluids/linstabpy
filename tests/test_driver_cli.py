@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+import linstabpy
 from linstabpy.config import ConfigValidationError
 from linstabpy.driver.cli import main
 
@@ -180,11 +181,14 @@ def _patch_runtime(monkeypatch: pytest.MonkeyPatch, runtime: _FakeRuntime) -> No
     monkeypatch.setattr(cli_mod.importlib, "import_module", _import_module)
 
 
-def _write_cache(path: Path, *, cfg_hash: str, git_sha: str) -> None:
+def _write_cache(
+    path: Path, *, cfg_hash: str, git_sha: str, version: str = linstabpy.__version__
+) -> None:
     np.savez(
         path,
         provenance_config_hash=np.bytes_(cfg_hash.encode("utf-8")),
         provenance_linstabpy_git_sha=np.bytes_(git_sha.encode("utf-8")),
+        provenance_linstabpy_version=np.bytes_(version.encode("utf-8")),
     )
 
 
@@ -268,6 +272,27 @@ def test_driver_cli_hash_mismatch_recomputes(
         main([])
     assert runtime.run_calls == 1
     assert "Config hash mismatch" in out.getvalue()
+
+
+@pytest.mark.parametrize("version", ["", "1.0.4"])
+def test_driver_cli_result_of_another_version_is_recomputed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    """An installed package has no Git SHA, so the version must decide."""
+    npz = tmp_path / "out.npz"
+    cfg_hash = "e" * 16
+    _write_cache(npz, cfg_hash=cfg_hash, git_sha="unknown", version=version)
+    cfg = tmp_path / "case.yaml"
+    cfg.write_text("solver: {}\n")
+    runtime = _FakeRuntime(npz, cfg_hash=cfg_hash, git_sha="unknown", config_path=str(cfg))
+    _patch_runtime(monkeypatch, runtime)
+    monkeypatch.delenv("LINSTABPY_FORCE_RECOMPUTE", raising=False)
+    monkeypatch.setenv("LINSTABPY_CASE_CONFIG", str(cfg))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        main([])
+    assert runtime.run_calls == 1
+    assert "version mismatch" in out.getvalue()
 
 
 def test_driver_cli_git_sha_mismatch_recomputes(

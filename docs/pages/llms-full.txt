@@ -173,7 +173,7 @@ mpirun -n 4 linstabpy
 !!! warning "Unknown arguments warn, then are ignored"
     The CLI uses `parse_known_args`, so `linstabpy run case.yaml` does not error. It prints a warning on stderr (rank 0 only) — for bare words and `--style` options alike — then runs with the env config and drops your words on the floor. If a run used the wrong case, this is the first thing to check. Single-dash PETSc options (plus one following value, e.g. `-ksp_rtol 1e-8`) still pass through to the solver stack.
 
-Caching behavior: on rank 0 the driver loads the existing output NPZ if present and compares its stored config hash and git SHA against the current ones. Match means it prints `Cache valid` and skips the compute. Mismatch or unreadable file means it recomputes. In parameter sweeps, either point each run at its own output path or export `LINSTABPY_FORCE_RECOMPUTE=1` deliberately.
+Caching behavior: on rank 0 the driver loads the existing output NPZ if present and compares its stored config hash, linstabpy version and git SHA against the current ones. Match means it prints `Cache valid` and skips the compute. Mismatch or unreadable file means it recomputes. In parameter sweeps, either point each run at its own output path or export `LINSTABPY_FORCE_RECOMPUTE=1` deliberately.
 
 Most examples in `examples/` do **not** go through this CLI. They run as Python modules with their own YAML files (next sections). The driver CLI is for packed-field cases and campaign use.
 
@@ -673,7 +673,7 @@ This page is the reference for how you talk to LinStabPy from outside: CLI comma
 
 ### linstabpy (driver CLI)
 
-**Description**: Command-line entry for the shared case driver. It takes no case arguments. It reads the case path and output path from environment variables, checks the result cache by config hash and git SHA on rank 0, and either reuses cached results or runs the full driver (preflight, operator assembly, [PETSc](https://en.wikipedia.org/wiki/PETSc) and [SLEPc](https://en.wikipedia.org/wiki/SLEPc) solves, IO, provenance).
+**Description**: Command-line entry for the shared case driver. It takes no case arguments. It reads the case path and output path from environment variables, checks the result cache by config hash, linstabpy version and git SHA on rank 0, and either reuses cached results or runs the full driver (preflight, operator assembly, [PETSc](https://en.wikipedia.org/wiki/PETSc) and [SLEPc](https://en.wikipedia.org/wiki/SLEPc) solves, IO, provenance).
 
 **Source file**: `src/linstabpy/driver/cli.py`
 
@@ -1009,7 +1009,7 @@ Because that command never existed. The CLI takes no case arguments — only `--
 
 ## Why did my run print `Cache valid` and finish instantly?
 
-Rank 0 found an output NPZ whose stored config hash and git SHA match the current ones, so it skipped the compute. Point each run at its own output path, or export `LINSTABPY_FORCE_RECOMPUTE=1` deliberately. See [getting started](getting-started/index.md#the-cli-as-it-really-is).
+Rank 0 found an output NPZ whose stored config hash, linstabpy version and git SHA match the current ones, so it skipped the compute. Point each run at its own output path, or export `LINSTABPY_FORCE_RECOMPUTE=1` deliberately. See [getting started](getting-started/index.md#the-cli-as-it-really-is).
 
 ## Which SBP order, and why only even ones?
 
@@ -1357,7 +1357,7 @@ YAML + npy/npz
 
 - **Logging.** Rank 0 writes the human-readable log. Stage lines are machine-parseable: `stage complete: stage=<name> elapsed=<s> rss_peak_delta_bytes=<n>`. Heartbeats default to every 30 s (`LINSTABPY_STAGE_HEARTBEAT_SECONDS`).
 - **Environment.** `LINSTABPY_CASE_CONFIG`, `LINSTABPY_CASE_OUTPUT_NPZ`, `LINSTABPY_FORCE_RECOMPUTE`, and the log prefix. Use a dedicated output NPZ per concurrent run.
-- **Cache.** The CLI reuses an NPZ when config hash and git SHA match, unless `LINSTABPY_FORCE_RECOMPUTE` is set.
+- **Cache.** The CLI reuses an NPZ when config hash, linstabpy version and git SHA match, unless `LINSTABPY_FORCE_RECOMPUTE` is set.
 - **MPI.** PETSc `COMM_WORLD` ranks share distributed matrices and vectors. One MPI job runs one case or one map campaign. There is no server process.
 - **Init order.** Initialize `mpi4py` before PETSc, with thread level MULTIPLE when a backend requires it. `import linstabpy` alone does not set up the parallel runtime.
 - **Requirements.** Python 3.11 to 3.15, working MPI with `mpi4py`, complex-scalar PETSc/SLEPc, MUMPS through PETSc, NumPy, SciPy, PyYAML. cuDSS is optional. Large cases are memory-bound by the sparse factors.
@@ -1639,7 +1639,7 @@ The papers and manuals behind this wiki, grouped by what they justify. One line 
 
 ## The package and its lineage
 
-* Hamada, G. Y. R., Wolf, W. R., Junqueira-Junior, C., Robinet, J.-C. and Frantz, R. A. S. LinStabPy: an efficient Python framework for compressible stability and resolvent analysis. *Theor. Comput. Fluid Dyn.* (under revision, 2026). The paper for this codebase. Prefer it when citing results.
+* Hamada, G. Y. R., Wolf, W. R., Junqueira-Junior, C., Robinet, J.-C. and Frantz, R. A. S. (2027). LinStabPy: an efficient Python framework for compressible stability and resolvent analysis. *Theor. Comput. Fluid Dyn.* 41, 1. doi:10.1007/s00162-026-00806-z. The paper for this codebase. Prefer it when citing results.
 * Martini, E. and Schmidt, O. T. (2024). LinStab2D: stability and resolvent analysis of compressible viscous flows in MATLAB. *Theor. Comput. Fluid Dyn.* 38, 665–685. doi:10.1007/s00162-024-00706-0. The methodology ancestor: linearized equations, SBP discretization, metrics, boundary conditions, filtering. Cite alongside the linstabpy paper.
 * Padovan, A., Anantharaman, V., Rowley, C. W., Vollmer, B., Colonius, T. and Bodony, D. J. (2025). resolvent4py: a parallel Python package for analysis, model reduction and control of large-scale linear systems. *SoftwareX* 31, 102286. doi:10.1016/j.softx.2025.102286. Operator-handling design influence.
 
@@ -2810,6 +2810,7 @@ Numerical policy and provenance:
 - `solver_apply_to_resolvent_effective`
 - `provenance_config_hash`
 - `provenance_linstabpy_git_sha`
+- `provenance_linstabpy_version`
 - `resolvent_sign_convention` (`physical` or `matlab_parity`; see
   [resolvent sign convention](../resolvent-sign-convention.md); a file without this key was written with
   the old LinStab2D sign, that is `matlab_parity`)

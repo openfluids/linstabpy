@@ -73,6 +73,7 @@ Numerical policy and provenance:
 - `solver_apply_to_resolvent_effective`
 - `provenance_config_hash`
 - `provenance_linstabpy_git_sha`
+- `provenance_linstabpy_version`
 - `resolvent_sign_convention` (`physical` or `matlab_parity`; see
   [resolvent sign convention](../resolvent-sign-convention.md); a file without this key was written with
   the old LinStab2D sign, that is `matlab_parity`)

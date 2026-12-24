@@ -29,7 +29,7 @@ bc:
   recipe:
     - {type: dirichlet, borders: lt, variables: ruvwT}  # inlet + freestream
     - {type: dirichlet, borders: b, variables: ruvw}    # no-slip wall
-    - {type: neumann, borders: b, variables: T, exclude_corners: true}  # adiabatic wall
+    - {type: neumann, borders: b, variables: T, exclude_corners: true, curvilinear_normals: true}  # adiabatic sloped wall
     - {type: neumann, borders: r, variables: ruvwT, exclude_corners: true}  # outflow
 analysis:
   ratio_uinf: 1.0

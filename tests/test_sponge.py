@@ -26,7 +26,7 @@ def test_generate_sponge_localized_nonzero() -> None:
     )
     assert field.shape == (12, 20)
     assert float(field.max()) > 0.0
-    assert float(np.max(field[:-4, 3:])) == 0.0
+    assert float(np.max(field[3:, :-4])) == 0.0
 
 
 def test_sponge_presets_drop_case1_names() -> None:
@@ -56,7 +56,7 @@ def test_generate_sponge_constant_and_parabolic() -> None:
         pts_dir=(2, 0, 0, 0),
         amp_dir=(3.0, 0.0, 0.0, 0.0),
     )
-    assert float(const[0, -1]) == 3.0
+    assert float(const[-1, 0]) == 3.0
     assert float(const[0, 0]) == 0.0
     para = generate_sponge(
         (8, 10),
@@ -65,7 +65,7 @@ def test_generate_sponge_constant_and_parabolic() -> None:
         amp_dir=(0.0, 0.0, 4.0, 0.0),
     )
     assert float(para.max()) == 4.0
-    assert float(para[0, -1]) == 0.0
+    assert float(para[-1, 0]) == 0.0
 
 
 def test_generate_sponge_rejects_unknown_type() -> None:
@@ -94,10 +94,10 @@ def test_smooth_soft_preset_is_nonzero_only_near_active_edges() -> None:
     )
     assert field.shape == X.shape
     assert float(field.max()) > 0.0
-    # smooth_soft damps right (last rows) and bottom (first columns).
+    # smooth_soft damps right (last columns) and bottom (first rows).
     # The opposite corner sits outside both strips.
-    assert float(field[0, -1]) == pytest.approx(0.0, abs=1e-12)
-    assert float(field[-1, 0]) == pytest.approx(float(field.max()), rel=1e-12, abs=1e-12)
+    assert float(field[-1, 0]) == pytest.approx(0.0, abs=1e-12)
+    assert float(field[0, -1]) == pytest.approx(float(field.max()), rel=1e-12, abs=1e-12)
 
 
 def test_smooth_localized_requires_matching_xy() -> None:
@@ -169,7 +169,7 @@ def test_smooth_boundary_ramp_is_monotone_along_one_edge(profile: str) -> None:
         X=X,
         Y=Y,
     )
-    strip = field[:, X.shape[1] // 2]
+    strip = field[X.shape[0] // 2, :]
     assert float(strip.min()) >= 0.0
     assert float(strip.max()) <= 2.0 + 1e-12
     assert np.all(np.diff(strip) >= -1e-12)
@@ -215,42 +215,42 @@ def test_sponge_from_config_without_preset_uses_explicit_type() -> None:
             "amp_dir": (0.0, 5.0, 0.0, 0.0),
         },
     )
-    assert float(field[-1, 3]) == 5.0
-    assert float(field[0, 3]) == 0.0
+    assert float(field[3, -1]) == 5.0
+    assert float(field[3, 0]) == 0.0
 
 
 def test_constant_sponge_covers_each_edge() -> None:
     right = generate_sponge(
         (6, 8), sponge_type="constant", pts_dir=(0, 2, 0, 0), amp_dir=(0, 5, 0, 0)
     )
-    assert float(right[-1, 3]) == 5.0
-    assert float(right[0, 3]) == 0.0
+    assert float(right[3, -1]) == 5.0
+    assert float(right[3, 0]) == 0.0
     bottom = generate_sponge(
         (6, 8), sponge_type="constant", pts_dir=(0, 0, 3, 0), amp_dir=(0, 0, 4, 0)
     )
-    assert float(bottom[2, 0]) == 4.0
-    assert float(bottom[2, -1]) == 0.0
+    assert float(bottom[0, 2]) == 4.0
+    assert float(bottom[-1, 2]) == 0.0
     left = generate_sponge(
         (6, 8), sponge_type="constant", pts_dir=(0, 0, 0, 2), amp_dir=(0, 0, 0, 7)
     )
-    assert float(left[0, 3]) == 7.0
-    assert float(left[-1, 3]) == 0.0
+    assert float(left[3, 0]) == 7.0
+    assert float(left[3, -1]) == 0.0
 
 
 def test_parabolic_sponge_peaks_on_the_damped_edge() -> None:
     top = generate_sponge(
         (8, 10), sponge_type="parabolic", pts_dir=(3, 0, 0, 0), amp_dir=(9.0, 0, 0, 0)
     )
-    assert float(top[0, -1]) == pytest.approx(9.0)
+    assert float(top[-1, 0]) == pytest.approx(9.0)
     assert float(top[0, 0]) == pytest.approx(0.0)
     right = generate_sponge(
         (8, 10), sponge_type="parabolic", pts_dir=(0, 2, 0, 0), amp_dir=(0, 4.0, 0, 0)
     )
-    assert float(right[-1, 4]) == pytest.approx(4.0)
+    assert float(right[4, -1]) == pytest.approx(4.0)
     left = generate_sponge(
         (8, 10), sponge_type="parabolic", pts_dir=(0, 0, 0, 2), amp_dir=(0, 0, 0, 1.0)
     )
-    assert float(left[0, 4]) == pytest.approx(1.0)
+    assert float(left[4, 0]) == pytest.approx(1.0)
 
 
 def test_smooth_localized_zero_widths_return_zeros() -> None:
@@ -320,13 +320,13 @@ def test_localized_sponge_covers_top_and_left() -> None:
     top = generate_sponge(
         (6, 8), sponge_type="localized", pts_dir=(3, 0, 0, 0), amp_dir=(5.0, 0, 0, 0)
     )
-    assert float(top[2, -1]) == 5.0
-    assert float(top[2, 0]) == 0.0
+    assert float(top[-1, 2]) == 5.0
+    assert float(top[0, 2]) == 0.0
     left = generate_sponge(
         (6, 8), sponge_type="localized", pts_dir=(0, 0, 0, 2), amp_dir=(4.0, 0, 0, 0)
     )
-    assert float(left[0, 3]) == 4.0
-    assert float(left[-1, 3]) == 0.0
+    assert float(left[3, 0]) == 4.0
+    assert float(left[3, -1]) == 0.0
 
 
 def test_smooth_power_steepens_the_ramp() -> None:
@@ -342,12 +342,12 @@ def test_smooth_power_steepens_the_ramp() -> None:
     }
     linear = generate_sponge(**kwargs, power=1.0)
     steep = generate_sponge(**kwargs, power=2.0)
-    strip = linear[:, 4]
+    strip = linear[4, :]
     interior = np.where((strip > 0.1) & (strip < 0.9))[0]
     assert interior.size > 0
     i = int(interior[0])
-    assert 0.0 < float(steep[i, 4]) < float(linear[i, 4])
-    assert float(steep[-1, 4]) == pytest.approx(1.0)
+    assert 0.0 < float(steep[4, i]) < float(linear[4, i])
+    assert float(steep[4, -1]) == pytest.approx(1.0)
 
 
 def test_load_sponge_aux_reads_hdf5_and_loud_fails(tmp_path, monkeypatch) -> None:
@@ -396,3 +396,32 @@ def test_edge_sponges_do_not_erase_each_other(sponge_type: str) -> None:
         (12, 10), sponge_type=sponge_type, pts_dir=(0, 0, 3, 0), amp_dir=(0, 0, 1, 0)
     )
     np.testing.assert_array_equal(both, np.maximum(right, bottom))
+
+
+@pytest.mark.parametrize("sponge_type", ["constant", "parabolic", "localized", "smooth"])
+@pytest.mark.parametrize("edge", ["top", "right", "bottom", "left"])
+def test_each_edge_damps_its_own_side_of_the_domain(edge: str, sponge_type: str) -> None:
+    """Check the edge names by coordinate, on a mesh laid out as mesh.X and mesh.Y."""
+    from linstabpy.mesh import Mesh
+
+    mesh = Mesh.create((0.0, 4.0), (0.0, 1.0), nx=41, ny=21, fd_order=4)
+    k = ("top", "right", "bottom", "left").index(edge)
+    field = generate_sponge(
+        mesh.X.shape,
+        sponge_type=sponge_type,
+        pts_dir=[4 * (j == k) for j in range(4)],
+        # "localized" reads its amplitude from the first entry only.
+        amp_dir=[1.0] * 4 if sponge_type == "localized" else [1.0 * (j == k) for j in range(4)],
+        width_dir=[0.2 * (j == k) for j in range(4)],
+        X=mesh.X,
+        Y=mesh.Y,
+    )
+    coordinate, value = {
+        "top": (mesh.Y, 1.0),
+        "right": (mesh.X, 4.0),
+        "bottom": (mesh.Y, 0.0),
+        "left": (mesh.X, 0.0),
+    }[edge]
+    distance = np.abs(coordinate - value)
+    np.testing.assert_allclose(field[distance == 0.0], 1.0)
+    assert np.all(field[distance > 0.4] == 0.0)

@@ -752,9 +752,14 @@ def _vandermonde_centered_stencil(half_w: int, derivative_order: int) -> np.ndar
 def _build_dp_matrix(n: int, h: float, p: int) -> sp.csr_matrix:
     """Build the divided p-th derivative matrix D_p.
 
-    For p=3 and p=4 the boundary closure aliases the same one-sided stencil
+    For p=3 the matrix has ``n - 3`` rows. Row i is the compact third
+    difference of points i to i+3, centred between points i+1 and i+2. It has
+    no kernel at the grid scale, so it damps the odd-even mode. A centred
+    odd-order stencil on the points themselves is antisymmetric and does not.
+
+    For p=4 the boundary closure aliases the same one-sided stencil
     onto the first and last four rows.
-    Use 4-point for d^3/dx^3 and 5-point for d^4/dx^4.
+    Use 5-point for d^4/dx^4.
     This satisfies MSN 2004 Eq. (5) consistency at every boundary
     row by polynomial coincidence.
     The construction is therefore valid for SPSD-via-sandwich purposes
@@ -769,35 +774,8 @@ def _build_dp_matrix(n: int, h: float, p: int) -> sp.csr_matrix:
         return D2
 
     if p == 3:
-        half_w = 4
-        a_i3_undiv = np.array(
-            [
-                -7 / 240,
-                3 / 10,
-                -169 / 120,
-                61 / 30,
-                0,
-                -61 / 30,
-                169 / 120,
-                -3 / 10,
-                7 / 240,
-            ]
-        )
-        a_i3 = a_i3_undiv / h**3
-        D3 = sp.lil_matrix((n, n))
-
-        for j in range(half_w, n - half_w):
-            for k, ck in enumerate(a_i3):
-                D3[j, j - half_w + k] = ck
-
-        fwd = np.array([-1.0, 3.0, -3.0, 1.0]) / h**3
-        bwd = -fwd[::-1]
-        for j in range(half_w):
-            D3[j, 0:4] = fwd
-        for j in range(n - half_w, n):
-            D3[j, n - 4 : n] = bwd
-
-        return D3.tocsr()
+        third = np.array([-1.0, 3.0, -3.0, 1.0]) / h**3
+        return sp.diags(third, [0, 1, 2, 3], shape=(n - 3, n), format="csr")
 
     if p == 4:
         half_w = 4
@@ -941,6 +919,9 @@ def build_sbp_dissipation_matrices(
         endpoint_exponent,
         interior_value,
     )
+    if p == 3:
+        # The rows of D_3 sit between grid points: take the profile there too.
+        B_diag = 0.5 * (B_diag[1:-2] + B_diag[2:-1])
     Bp = sp.diags(B_diag, format="csr")
 
     Dp = _build_dp_matrix(n, h, p)

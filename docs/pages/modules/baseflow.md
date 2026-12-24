@@ -342,7 +342,9 @@ EDGE_NAMES = ("top", "right", "bottom", "left")
 
 Direction vectors (`pts_dir`, `amp_dir`, `width_dir`, `width_frac_dir`) always use this order.
 
-> **Implementation note:** Comments in `sponge.py` document that for index-based generators (`constant` / `parabolic` / `localized`), top/bottom act on the **second** array axis and right/left on the **first**. Smooth generators use physical arc-length distance fields derived from `X` and `Y` instead of pure index strips.
+Fields have the shape `(ny, nx)`: top and bottom act on rows, right and left on columns. Smooth generators measure the distance to the edge along `X` and `Y`. The other generators count points.
+
+> **Versions 1.0.4 and older** exchanged the two axes: `top` damped the right edge, `right` the top edge, `bottom` the left edge and `left` the bottom edge. `physics.sponge` in a case YAML was affected. `preprocess.sponge.boundary` and a sponge stored in the case file were not.
 
 ### Presets (`SPONGE_PRESETS`)
 

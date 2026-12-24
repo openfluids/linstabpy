@@ -8,7 +8,7 @@ Geometry-only optimizations are allowed only when tests prove that
 derivative operators, filters, weights, and saved outputs remain equivalent.
 
 SBP orders 2, 4, 6, 8. The Nyquist mode on curvilinear meshes is damped by
-the alpha-filter (always on in the driver) and, where the metric
+the alpha-filter (resolvent runs only; the default `"none"` switches it off) and, where the metric
 cross-terms mix grid-scale content, by operator dissipation. Dissipation
 on a rectilinear mesh is a different claim; see
 `driver.preflight.metric_cross_coupling`.
@@ -264,6 +264,8 @@ Q_{\mathrm{diss}} = h^{2p+1}\, H^{-1} D_p^T B_p D_p,
 
 with \(p = \mathrm{order}/2\), diagonal \(H\) from SBP norms, \(D_p\) a divided \(p\)-th derivative (Vandermonde-centered interior; one-sided boundary aliases), and \(B_p\) the \(A_{2p}\) ramp profile.
 
+For order 6 (\(p = 3\)) the interior stencil of \(D_p\) is \([-1, 3, -3, 1]/h^3\), which sits between the grid points. A third derivative centred on a point is zero for the odd-even mode. Versions 1.0.4 and older used that one, so order 6 did not damp the odd-even mode in the interior.
+
 **Phase-1 constraint:** `order_diss` must equal `order_interior` (decoupled dissipation order is deferred). Callers apply regularization as \(L_{\mathrm{reg}} = L - \varepsilon Q_{\mathrm{diss}}\). The factor \(h^{2p+1}\) is required for dimensional consistency with the full-norm formulation.
 
 ## Automatic Stencil Generation
@@ -345,6 +347,8 @@ Helpers `_axm_diag` and `_transform_second_derivatives` implement sparse diagona
 - Rebuild operators on the slow line-by-line path with `active_mask`.
 - Update `used_ind`, `ngp`, boundary `idx`, and weights on the reduced set.
 - Rebuild filters on the masked used set.
+- Refuse a deformed mesh. Call `mask` first and `deform` after it. A mask cannot be deformed in a direction with lines of fewer than 3 points.
+- Set the derivative to zero on a line segment with fewer than 3 points, and warn once with the number of points.
 - Reset Jacobians to identity metrics on the computational used grid unless a subsequent `deform` is applied.
 - Preserve dissipation 1-D operators from the parent when appropriate.
 

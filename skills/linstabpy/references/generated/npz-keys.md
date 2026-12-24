@@ -5,7 +5,7 @@
 Source: `src/linstabpy/driver/payload.py` (`RUNTIME_NPZ_CONTRACT_KEYS`).
 Additive keys are fine; renames/removals need a migration note + test + reader updates (`https://linstabpy.vercel.app/development/runtime-npz-contract/`).
 
-Total keys: 86.
+Total keys: 87.
 
 ## Core spectrum / fields (no prefix) (22)
 
@@ -86,10 +86,11 @@ Total keys: 86.
 - `solver_eigen_st_solver_used`
 - `solver_apply_to_resolvent_effective`
 
-## Provenance (4)
+## Provenance (5)
 
 - `provenance_config_hash`
 - `provenance_linstabpy_git_sha`
+- `provenance_linstabpy_version`
 - `provenance_factor_backend`
 - `provenance_factor_precision`
 

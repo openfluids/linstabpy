@@ -317,6 +317,96 @@ def check_cli_ignored_keys(cfg: dict, *, source: str | None = None) -> None:
         )
 
 
+# Keys that the linstabpy command, or a shipped example script, reads inside
+# each block. Blocks below ``solver`` share one vocabulary, because the eigen,
+# linsolve and resolvent sections accept most of the same options.
+# ``preprocess.shock`` is not listed and is not checked.
+_NESTED_KEYS: dict[str, frozenset[str]] = {
+    "paths": frozenset({"case_dir", "case_inputs_mat", "fields", "output_npz"}),
+    "physics": frozenset(
+        {
+            "Re", "Ma", "Pr", "kappa", "T_0", "zero_spanwise", "sponge",
+            "use_matlab_sponge_aux", "zero_mu_t_derivs",
+        }
+    ),
+    "physics.sponge": frozenset(
+        {
+            "enabled", "preset", "type", "pts_dir", "amp_dir", "width_dir",
+            "width_frac_dir", "profile", "power", "steepness", "blend",
+        }
+    ),
+    "numerics": frozenset(
+        {
+            "stride_ksi", "stride_eta", "fd_order", "beta", "floquet_shift",
+            "alpha_filter", "operator_dissipation",
+        }
+    ),
+    "numerics.operator_dissipation": frozenset(
+        {
+            "enabled", "epsilon", "order_diss", "apply_to_stability", "apply_to_resolvent",
+            "transition_fraction", "endpoint_exponent", "interior_value",
+        }
+    ),
+    "analysis": frozenset(
+        {
+            "ratio_uinf", "ratio_l", "St", "omega_target", "stability_acceptance",
+            "n_modes_stability", "n_modes_resolvent", "run_stability", "run_resolvent",
+            "use_raw_eigs", "skip_band_marking",
+        }
+    ),
+    "analysis.omega_target": frozenset({"real", "imag"}),
+    "analysis.stability_acceptance": frozenset(
+        {
+            "postcheck_rel_max", "target_distance_max", "conjugate_aware",
+            "omega_real_abs_max", "frequency_abs_max", "omega_abs_max",
+            "omega_imag_abs_max", "growth_abs_max", "sigma_abs_max",
+        }
+    ),
+    "preprocess": frozenset({"enabled", "shock", "sponge", "filter"}),
+    "preprocess.sponge": frozenset({"scale", "boundary"}),
+    "preprocess.sponge.boundary": frozenset({"enabled", "mode", "points", "amplitudes"}),
+    "preprocess.filter": frozenset(
+        {
+            "enabled", "passes", "fields", "directions", "eta_min_index", "eta_max_index",
+        }
+    ),
+    "bc": frozenset({"penalty", "recipe"}),
+    "bc.recipe[]": frozenset(
+        {"type", "borders", "variables", "exclude_corners", "curvilinear_normals"}
+    ),
+}  # fmt: skip
+
+
+def unknown_nested_keys(cfg: dict) -> list[str]:
+    """Return one message for each nested key that nothing reads.
+
+    ``validate_config`` refuses unknown top-level keys. A misspelled nested
+    key, such as ``physics.Macch``, leaves the default in use. The linstabpy
+    command prints these messages as warnings before the run.
+    """
+    messages: list[str] = []
+
+    def visit(value: Any, path: str) -> None:
+        if isinstance(value, list):
+            for item in value:
+                visit(item, f"{path}[]")
+            return
+        allowed = _NESTED_KEYS.get(path)
+        if not isinstance(value, dict) or allowed is None:
+            return
+        for key, item in value.items():
+            if key in allowed:
+                visit(item, f"{path}.{key}")
+                continue
+            match = get_close_matches(str(key), sorted(allowed), n=1, cutoff=0.6)
+            hint = f"; did you mean {match[0]!r}?" if match else ""
+            messages.append(f"unknown key {path}.{key} is not read{hint}")
+
+    for block, value in cfg.items():
+        visit(value, str(block))
+    return messages
+
+
 def _iter_fd_order_values(value: Any, path: str = "") -> Iterable[tuple[str, Any]]:
     if isinstance(value, dict):
         for key, item in value.items():
