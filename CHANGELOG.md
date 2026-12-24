@@ -17,13 +17,13 @@ This version corrects mistakes that changed results. Run a case again if it uses
 - The operator dissipation of order 6 damps the odd-even mode in the interior. Its stencil was centred on a grid point, which gives zero for that mode. Orders 4 and 8 are unchanged.
 - `Mesh.mask` gives a point on a line with fewer than 3 points an integration weight of cell size, not 1, and warns. The derivative along such a line is still zero.
 - `Mesh.mask` refuses a deformed mesh. It rebuilt the operators with one constant spacing and returned wrong derivatives. Call `mask` first and `deform` after it.
+- The `linstabpy` command recomputes a result that another version wrote. With a package from PyPI it reused the old output file after an upgrade, so a correction had no effect. The output file has the new key `provenance_linstabpy_version`.
 - The sawtooth example applies its adiabatic wall condition along the wall normal (`curvilinear_normals: true`). It used the wall-normal direction of a flat wall.
 
 ### Added
 
 - The `linstabpy` command warns about a misspelled key inside a block, such as `physics.zero_mu_t_deriv`, and names the closest known key. The run continues.
 - The `linstabpy` command warns when `physics.sponge` replaces the sponge of the case file or of `preprocess.sponge`.
-- `proofs/sbp_lean.py` proves the SBP tables of orders 2 to 8 with Lean 4. A test checks that the assembled matrices hold these tables.
 
 ### Changed
 

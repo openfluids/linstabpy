@@ -281,7 +281,6 @@ For a maintainer map of where numerical policy belongs, see
 |   |-- scripts/                   Generators for the site's tables and llms-full.txt
 |   |-- tutorial/                  LaTeX tutorial
 |   `-- assets/                    README banner images
-|-- proofs/                        Lean 4 proofs of the SBP tables
 |-- skills/linstabpy/              Agent skill for AI coding agents
 |-- tests/                         Pytest suite, file-size and provenance checks
 |-- install.sh                     Installer and host preflight (`--diagnose`)

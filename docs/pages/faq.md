@@ -28,7 +28,7 @@ Because that command never existed. The CLI takes no case arguments — only `--
 
 ## Why did my run print `Cache valid` and finish instantly?
 
-Rank 0 found an output NPZ whose stored config hash and git SHA match the current ones, so it skipped the compute. Point each run at its own output path, or export `LINSTABPY_FORCE_RECOMPUTE=1` deliberately. See [getting started](getting-started/index.md#the-cli-as-it-really-is).
+Rank 0 found an output NPZ whose stored config hash, linstabpy version and git SHA match the current ones, so it skipped the compute. Point each run at its own output path, or export `LINSTABPY_FORCE_RECOMPUTE=1` deliberately. See [getting started](getting-started/index.md#the-cli-as-it-really-is).
 
 ## Which SBP order, and why only even ones?
 

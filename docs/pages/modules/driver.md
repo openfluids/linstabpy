@@ -180,6 +180,7 @@ omega, modes = linstabpy.temporal_eigenvalues(...)
 4. On rank 0, decide whether to recompute:
    - `LINSTABPY_FORCE_RECOMPUTE` in `{1, true, yes, on}` → always recompute
    - Else try `load_results(output_npz)` and compare:
+     - `provenance_linstabpy_version` vs the installed version
      - `provenance_config_hash` vs current `_config_hash(config)[:16]`
      - `provenance_linstabpy_git_sha` vs `_git_head_sha()`
    - Missing/invalid cache → recompute

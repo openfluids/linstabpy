@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import scipy.sparse as sp
 
+import linstabpy
 from linstabpy.utils.petsc_init import init_petsc_from_argv
 
 init_petsc_from_argv()
@@ -1729,6 +1730,7 @@ def run() -> None:
                 "solver_apply_to_resolvent_effective": np.bool_(eps_resolv > 0.0),
                 "provenance_config_hash": np.bytes_(config_hash[:16].encode()),
                 "provenance_linstabpy_git_sha": np.bytes_(git_sha.encode()),
+                "provenance_linstabpy_version": np.bytes_(linstabpy.__version__.encode()),
                 "resolvent_sign_convention": np.array(cfg_obj.resolvent.sign_convention),
                 "provenance_factor_backend": str(factor_backend_provenance),
                 "provenance_factor_precision": np.array(
