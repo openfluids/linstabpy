@@ -77,7 +77,7 @@ Each expensive stage records wall time and RSS delta, and long stages emit perio
 - Git SHA in provenance and default output filenames
 - Fixed `RUNTIME_NPZ_CONTRACT_KEYS`
 - Metrics schema groups: provenance, problem, cost, quality
-- CLI cache check: reuse NPZ when config hash and git SHA still match
+- CLI cache check: reuse NPZ when config hash, linstabpy version and git SHA still match
 
 ## Runtime Flow
 

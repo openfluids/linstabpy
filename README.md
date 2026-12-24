@@ -676,8 +676,8 @@ physics:
   zero_mu_t_derivs: false
 ```
 
-The Python API does not zero them. For compressible flows with strong heating,
-set the key and compare.
+`linstabpy.driver.run` uses the same default. `sutherland_air` itself keeps the
+derivatives. For compressible flows with strong heating, set the key and compare.
 
 ### LES vs linstabpy convention notes
 

@@ -24,7 +24,7 @@ loads first. Always run `.venv/bin/python` directly, never `uv run`.
 
 ## "Cache valid" but you changed something
 
-Rank 0 compares the output NPZ's stored config hash + git SHA against
+Rank 0 compares the output NPZ's stored config hash + linstabpy version + git SHA against
 current ones and skips the compute on match. Either point each run at
 its own output path or export `LINSTABPY_FORCE_RECOMPUTE=1`.
 

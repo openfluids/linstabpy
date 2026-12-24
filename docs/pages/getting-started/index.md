@@ -128,7 +128,7 @@ mpirun -n 4 linstabpy
 !!! warning "Unknown arguments warn, then are ignored"
     The CLI uses `parse_known_args`, so `linstabpy run case.yaml` does not error. It prints a warning on stderr (rank 0 only) — for bare words and `--style` options alike — then runs with the env config and drops your words on the floor. If a run used the wrong case, this is the first thing to check. Single-dash PETSc options (plus one following value, e.g. `-ksp_rtol 1e-8`) still pass through to the solver stack.
 
-Caching behavior: on rank 0 the driver loads the existing output NPZ if present and compares its stored config hash and git SHA against the current ones. Match means it prints `Cache valid` and skips the compute. Mismatch or unreadable file means it recomputes. In parameter sweeps, either point each run at its own output path or export `LINSTABPY_FORCE_RECOMPUTE=1` deliberately.
+Caching behavior: on rank 0 the driver loads the existing output NPZ if present and compares its stored config hash, linstabpy version and git SHA against the current ones. Match means it prints `Cache valid` and skips the compute. Mismatch or unreadable file means it recomputes. In parameter sweeps, either point each run at its own output path or export `LINSTABPY_FORCE_RECOMPUTE=1` deliberately.
 
 Most examples in `examples/` do **not** go through this CLI. They run as Python modules with their own YAML files (next sections). The driver CLI is for packed-field cases and campaign use.
 

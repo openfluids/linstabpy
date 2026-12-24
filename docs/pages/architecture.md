@@ -310,7 +310,7 @@ YAML + npy/npz
 
 - **Logging.** Rank 0 writes the human-readable log. Stage lines are machine-parseable: `stage complete: stage=<name> elapsed=<s> rss_peak_delta_bytes=<n>`. Heartbeats default to every 30 s (`LINSTABPY_STAGE_HEARTBEAT_SECONDS`).
 - **Environment.** `LINSTABPY_CASE_CONFIG`, `LINSTABPY_CASE_OUTPUT_NPZ`, `LINSTABPY_FORCE_RECOMPUTE`, and the log prefix. Use a dedicated output NPZ per concurrent run.
-- **Cache.** The CLI reuses an NPZ when config hash and git SHA match, unless `LINSTABPY_FORCE_RECOMPUTE` is set.
+- **Cache.** The CLI reuses an NPZ when config hash, linstabpy version and git SHA match, unless `LINSTABPY_FORCE_RECOMPUTE` is set.
 - **MPI.** PETSc `COMM_WORLD` ranks share distributed matrices and vectors. One MPI job runs one case or one map campaign. There is no server process.
 - **Init order.** Initialize `mpi4py` before PETSc, with thread level MULTIPLE when a backend requires it. `import linstabpy` alone does not set up the parallel runtime.
 - **Requirements.** Python 3.11 to 3.15, working MPI with `mpi4py`, complex-scalar PETSc/SLEPc, MUMPS through PETSc, NumPy, SciPy, PyYAML. cuDSS is optional. Large cases are memory-bound by the sparse factors.
