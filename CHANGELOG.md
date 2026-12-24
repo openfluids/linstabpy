@@ -14,9 +14,9 @@ This version corrects mistakes that changed results. Run a case again if it uses
 ### Fixed
 
 - `physics.sponge` damps the edge that its settings name. `top` damped the right edge, `right` the top edge, `bottom` the left edge and `left` the bottom edge. `generate_sponge` and `sponge_from_config` had the same error. `preprocess.sponge.boundary` and a sponge stored in the case file were correct. No shipped example uses `physics.sponge`.
-- The operator dissipation of order 6 damps the odd-even mode in the interior. Its stencil was centred on a grid point, which gives zero for that mode. Orders 4 and 8 are unchanged.
+- The operator dissipation of order 6 damps the odd-even mode in the interior. Its stencil was centred on a grid point, which gives zero for that mode. Orders 4 and 8 are unchanged. The new stencil damps waves of 3 to 6 points 20 to 35 % less than the old one, so check `epsilon` again. On the sawtooth example with every second grid point the least damped physical mode moves from 0.418 - 1.213i to 0.500 - 1.229i. The strongest grid-scale growth on that mesh falls from 7.3 to 4.0.
 - `Mesh.mask` gives a point on a line with fewer than 3 points a weight of half a spacing in that direction, not 1, and warns. The derivative along such a line is still zero.
-- `Mesh.mask` refuses a deformed mesh. It rebuilt the operators with one constant spacing and returned wrong derivatives. Call `mask` first and `deform` after it. A mask with lines of fewer than 3 points cannot be deformed.
+- `Mesh.mask` refuses a deformed mesh. It rebuilt the operators with one constant spacing and returned wrong derivatives. Call `mask` first and `deform` after it. A mask cannot be deformed in a direction with lines of fewer than 3 points.
 - The `linstabpy` command recomputes a result that another version wrote. With a package from PyPI it reused the old output file after an upgrade, so a correction had no effect. The output file has the new key `provenance_linstabpy_version`.
 - The sawtooth example applies its adiabatic wall condition along the wall normal (`curvilinear_normals: true`). It used the wall-normal direction of a flat wall.
 

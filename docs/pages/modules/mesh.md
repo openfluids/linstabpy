@@ -347,7 +347,7 @@ Helpers `_axm_diag` and `_transform_second_derivatives` implement sparse diagona
 - Rebuild operators on the slow line-by-line path with `active_mask`.
 - Update `used_ind`, `ngp`, boundary `idx`, and weights on the reduced set.
 - Rebuild filters on the masked used set.
-- Refuse a deformed mesh. Call `mask` first and `deform` after it. A mask with lines of fewer than 3 points cannot be deformed.
+- Refuse a deformed mesh. Call `mask` first and `deform` after it. A mask cannot be deformed in a direction with lines of fewer than 3 points.
 - Set the derivative to zero on a line segment with fewer than 3 points, and warn once with the number of points.
 - Reset Jacobians to identity metrics on the computational used grid unless a subsequent `deform` is applied.
 - Preserve dissipation 1-D operators from the parent when appropriate.
