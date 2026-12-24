@@ -10,8 +10,8 @@ import numpy as np
 EDGE_NAMES = ("top", "right", "bottom", "left")
 
 # Direction ordering is [top, right, bottom, left].
-# "top"/"bottom" act on the second array axis.
-# "right"/"left" act on the first array axis.
+# Fields have shape (ny, nx), with row 0 at the wall and column 0 at the inlet.
+# "top"/"bottom" act on the rows (y). "right"/"left" act on the columns (x).
 SPONGE_PRESETS: dict[str, dict[str, Any]] = {
     "localized_stability": {
         "type": "localized",
@@ -93,13 +93,13 @@ def _constant_sponge(
     # Edges combine by maximum, so corners do not depend on the edge order.
     sponge = np.zeros(shape, dtype=float)
     if pts_dir[0] != 0:
-        sponge[:, -pts_dir[0] :] = np.maximum(sponge[:, -pts_dir[0] :], amp_dir[0])
+        sponge[-pts_dir[0] :, :] = np.maximum(sponge[-pts_dir[0] :, :], amp_dir[0])
     if pts_dir[1] != 0:
-        sponge[-pts_dir[1] :, :] = np.maximum(sponge[-pts_dir[1] :, :], amp_dir[1])
+        sponge[:, -pts_dir[1] :] = np.maximum(sponge[:, -pts_dir[1] :], amp_dir[1])
     if pts_dir[2] != 0:
-        sponge[:, : pts_dir[2]] = np.maximum(sponge[:, : pts_dir[2]], amp_dir[2])
+        sponge[: pts_dir[2], :] = np.maximum(sponge[: pts_dir[2], :], amp_dir[2])
     if pts_dir[3] != 0:
-        sponge[: pts_dir[3], :] = np.maximum(sponge[: pts_dir[3], :], amp_dir[3])
+        sponge[:, : pts_dir[3]] = np.maximum(sponge[:, : pts_dir[3]], amp_dir[3])
     return sponge
 
 
@@ -112,22 +112,22 @@ def _parabolic_sponge(
         width = pts_dir[0]
         for i in range(-width, 0):
             ramp = amp_dir[0] * (width + 1 + i) ** 2 / width**2
-            sponge[:, i] = np.maximum(sponge[:, i], ramp)
+            sponge[i, :] = np.maximum(sponge[i, :], ramp)
     if pts_dir[1] != 0:
         width = pts_dir[1]
         for i in range(-width, 0):
             ramp = amp_dir[1] * (width + 1 + i) ** 2 / width**2
-            sponge[i, :] = np.maximum(sponge[i, :], ramp)
+            sponge[:, i] = np.maximum(sponge[:, i], ramp)
     if pts_dir[2] != 0:
         width = pts_dir[2]
         for i in range(0, width):
             ramp = amp_dir[2] * (width - i) ** 2 / width**2
-            sponge[:, i] = np.maximum(sponge[:, i], ramp)
+            sponge[i, :] = np.maximum(sponge[i, :], ramp)
     if pts_dir[3] != 0:
         width = pts_dir[3]
         for i in range(0, width):
             ramp = amp_dir[3] * (width - i) ** 2 / width**2
-            sponge[i, :] = np.maximum(sponge[i, :], ramp)
+            sponge[:, i] = np.maximum(sponge[:, i], ramp)
     return sponge
 
 
@@ -136,13 +136,13 @@ def _localized_sponge(
 ) -> np.ndarray:
     sponge = np.ones(shape, dtype=float)
     if pts_dir[0] != 0:
-        sponge[:, : -pts_dir[0]] *= 0.0
+        sponge[: -pts_dir[0], :] *= 0.0
     if pts_dir[1] != 0:
-        sponge[: -pts_dir[1], :] *= 0.0
+        sponge[:, : -pts_dir[1]] *= 0.0
     if pts_dir[2] != 0:
-        sponge[:, pts_dir[2] :] *= 0.0
+        sponge[pts_dir[2] :, :] *= 0.0
     if pts_dir[3] != 0:
-        sponge[pts_dir[3] :, :] *= 0.0
+        sponge[:, pts_dir[3] :] *= 0.0
     sponge *= amp_dir[0]
     return sponge
 
@@ -163,10 +163,10 @@ def _boundary_distance_fields(X: np.ndarray, Y: np.ndarray) -> dict[str, np.ndar
     if X.shape != Y.shape:
         raise ValueError(f"X and Y must have matching shapes, got {X.shape} and {Y.shape}")
 
-    xi = _cumulative_distances(X, Y, axis=0)
-    eta = _cumulative_distances(X, Y, axis=1)
-    total_xi = xi[-1:, :]
-    total_eta = eta[:, -1:]
+    xi = _cumulative_distances(X, Y, axis=1)
+    eta = _cumulative_distances(X, Y, axis=0)
+    total_xi = xi[:, -1:]
+    total_eta = eta[-1:, :]
     return {
         "left": xi,
         "right": total_xi - xi,
@@ -179,10 +179,10 @@ def _boundary_reference_lengths(X: np.ndarray, Y: np.ndarray) -> np.ndarray:
     distances = _boundary_distance_fields(X, Y)
     return np.array(
         [
-            float(np.median(distances["top"][:, 0])),
-            float(np.median(distances["right"][0, :])),
-            float(np.median(distances["bottom"][:, -1])),
-            float(np.median(distances["left"][-1, :])),
+            float(np.median(distances["top"][0, :])),
+            float(np.median(distances["right"][:, 0])),
+            float(np.median(distances["bottom"][-1, :])),
+            float(np.median(distances["left"][:, -1])),
         ],
         dtype=float,
     )
@@ -315,7 +315,12 @@ def generate_sponge(
     steepness: float = 4.0,
     blend: str = "max",
 ) -> np.ndarray:
-    """Generate a sponge field on a structured grid."""
+    """Generate a sponge field of shape ``(ny, nx)`` on a structured grid.
+
+    The four-entry arguments follow ``[top, right, bottom, left]``. Row 0 is
+    the bottom edge and column 0 is the left edge, as in ``mesh.X`` and
+    ``mesh.Y``.
+    """
     pts = _as_dir_counts(pts_dir, name="pts_dir")
     amps = _as_dir_amplitudes(amp_dir, name="amp_dir")
     sponge_type_norm = str(sponge_type).strip().lower()

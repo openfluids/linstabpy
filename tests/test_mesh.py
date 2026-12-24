@@ -698,6 +698,36 @@ class TestMeshMasking:
         mask[0, :5] = False
         masked = mesh.mask(mask)
         assert masked.used_ind.size == masked.ngp
+
+    def test_mask_refuses_a_deformed_mesh(self):
+        """The masked operators use one dx and one dy, so the mesh must be uniform."""
+        mesh = Mesh.create((0.0, 1.0), (0.0, 1.0), nx=21, ny=21, fd_order=4)
+        keep = np.ones(mesh.X.shape, dtype=bool)
+        keep[:5, 8:12] = False
+        for new in ({"Y_new": 0.5 * (mesh.Y + mesh.Y**2)}, {"X_new": mesh.X + 0.1 * mesh.Y}):
+            with pytest.raises(ValueError, match="mask\\(\\) first and deform\\(\\) after"):
+                mesh.deform(**new).mask(keep)
+        Y_new = mesh.Y**1.5
+        ordered = mesh.mask(keep).deform(Y_new=Y_new)
+        y = Y_new.ravel(order="F")[ordered.used_ind]
+        np.testing.assert_allclose(ordered.Dy @ y, 1.0, atol=1e-10)
+
+    @pytest.mark.parametrize("strip", [1, 2, 3])
+    def test_short_strips_keep_a_weight_of_cell_size(self, strip):
+        """A strip narrower than the stencil gets a weight of order dx dy."""
+        mesh = Mesh.create((0.0, 1.0), (0.0, 1.0), nx=21, ny=21, fd_order=4)
+        keep = np.ones(mesh.X.shape, dtype=bool)
+        keep[strip:-strip, strip:-strip] = False
+        if strip < 3:
+            with pytest.warns(UserWarning, match="fewer than 3 points"):
+                masked = mesh.mask(keep)
+        else:
+            masked = mesh.mask(keep)
+        weights = masked.W.ravel(order="F")[masked.used_ind]
+        cell = 0.05 * 0.05
+        assert np.all(weights > 0.0)
+        assert np.all(weights <= cell * (1.0 + 1e-12))
+        assert weights.sum() < 1.0
         assert masked.used_ind.size < mesh.used_ind.size
 
 
@@ -1304,7 +1334,8 @@ def test_mask_skips_short_line_segments():
     mesh = Mesh.create(xrange=(0.0, 1.0), yrange=(0.0, 1.0), nx=10, ny=10, fd_order=2)
     keep = np.ones_like(mesh.X, dtype=bool)
     keep[0, 2:] = False
-    masked = mesh.mask(keep)
+    with pytest.warns(UserWarning, match="leaves 2 points"):
+        masked = mesh.mask(keep)
     assert masked.ngp == int(keep.sum())
     assert masked.Dx.shape == (masked.ngp, masked.ngp)
 

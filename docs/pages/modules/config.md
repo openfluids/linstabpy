@@ -220,6 +220,10 @@ Failures raise `ConfigValidationError` (subclass of `ValueError`), optionally pr
 Unknown top-level keys produce messages such as:  
 `unknown top-level key '...' (possible typo)`.
 
+### Unknown nested keys
+
+A misspelled key inside a block, such as `physics.zero_mu_t_deriv`, leaves the default in use. `unknown_nested_keys(cfg)` returns one message per such key, with the closest known name. The `linstabpy` command prints them as warnings and continues. The `solver` and `preprocess.shock` blocks are not checked.
+
 ### Finite-difference order
 
 - Allowed orders: **`{2, 4, 6, 8}`**

@@ -281,6 +281,7 @@ For a maintainer map of where numerical policy belongs, see
 |   |-- scripts/                   Generators for the site's tables and llms-full.txt
 |   |-- tutorial/                  LaTeX tutorial
 |   `-- assets/                    README banner images
+|-- proofs/                        Lean 4 proofs of the SBP tables
 |-- skills/linstabpy/              Agent skill for AI coding agents
 |-- tests/                         Pytest suite, file-size and provenance checks
 |-- install.sh                     Installer and host preflight (`--diagnose`)
@@ -666,6 +667,18 @@ The temperature derivatives are nondimensionalized consistently:
 dmudT*  = d(mu/mu_0) / d(T*)  =  (dmu/dT_dim) * T_0 / mu_0
 d2mudT2* = (d2mu/dT_dim**2) * T_0**2 / mu_0
 ```
+
+**The `linstabpy` command sets these derivatives to zero by default**, so viscosity
+and conductivity do not respond to temperature perturbations. For the full
+linearization, write in the case file:
+
+```yaml
+physics:
+  zero_mu_t_derivs: false
+```
+
+The Python API does not zero them. For compressible flows with strong heating,
+set the key and compare.
 
 ### LES vs linstabpy convention notes
 

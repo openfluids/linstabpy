@@ -87,22 +87,18 @@ class TestSBPDissipationSPSD:
 class TestSBPDissipationSawtoothDamping:
     """T3: dimensionless sawtooth eigenvalue is finite and O(1) — not exploding.
 
-    For even p (fd4/fd8, p=2/4), the centered p-th derivative stencil applied
-    to v[j] = (-1)^j gives a finite per-entry response.
+    The p-th derivative stencil applied to v[j] = (-1)^j gives a finite
+    per-entry response in the interior, for p = 2, 3 and 4.
     The H-norm Rayleigh quotient v^T H Q_diss v / (v^T H v) remains O(1).
     Higher-order centered stencils can have larger Nyquist symbols than the
     compact repeated second-difference estimate.
 
-    For odd p (fd6, p=3), the centered (2p+1)-th order stencil is
-    anti-symmetric.
-    It annihilates the sawtooth at every interior row by parity.
-    The Rayleigh quotient then comes from the boundary closure only.
-    That is the design intent: the saw-tooth artefact in the curved-wall
-    LNSE problem is also boundary-localised.
-    A boundary-only damping mechanism then acts at that same place.
+    For p = 3 the stencil must sit between the grid points. A third
+    derivative centred on a point is antisymmetric and annihilates the
+    sawtooth: up to 1.0.4 the quotient came from the boundary rows only
+    (6.4) and the interior was not damped at all.
 
-    The bounds below cover both regimes.
-    They still catch the historical h^{-2} scaling error.
+    The bounds below catch that, and they catch the historical h^{-2} scaling error.
     That error would push the quotient by ~h^-2 = 2500x at _N=51,
     far above the upper bound.
     """
@@ -111,7 +107,7 @@ class TestSBPDissipationSawtoothDamping:
         "order_interior, lo, hi",
         [
             (4, 5.0, 100.0),  # ~27 vs ~67500
-            (6, 1.0, 50.0),  # ~6.4 vs ~16000
+            (6, 50.0, 70.0),  # ~60 (interior symbol 2^6 = 64) vs ~150000
             (8, 500.0, 1600.0),  # ~1028 vs ~2.6e6
         ],
         ids=["fd4", "fd6", "fd8"],
@@ -131,6 +127,31 @@ class TestSBPDissipationSawtoothDamping:
             f"Sawtooth H-Rayleigh {rayleigh_H:.3f} outside band [{lo}, {hi}] "
             f"for fd{order_interior}; possible scaling regression."
         )
+
+
+@pytest.mark.parametrize("order_interior", [4, 6, 8], ids=["fd4", "fd6", "fd8"])
+def test_interior_damping_is_strongest_at_the_grid_scale(order_interior: int) -> None:
+    """The damping of exp(i k x) at a mid row grows with k up to the odd-even mode."""
+    n = 81
+    Q_diss, _ = build_sbp_dissipation_matrices(n, 1.0 / (n - 1), order_interior)
+    mid = n // 2
+    row = Q_diss.toarray()[mid]
+    offsets = np.arange(n) - mid
+    theta = np.pi * np.array([0.1, 0.3, 0.5, 0.7, 0.8, 0.9, 1.0])
+    symbol = np.array([np.sum(row * np.cos(t * offsets)) for t in theta])
+    assert np.all(np.diff(symbol) > 0.0), symbol
+    np.testing.assert_allclose(row, row[::-1], atol=1e-9)
+
+
+@pytest.mark.parametrize("order_interior", [4, 6, 8], ids=["fd4", "fd6", "fd8"])
+def test_dissipation_is_mirror_symmetric_and_ignores_low_degree(order_interior: int) -> None:
+    """Q does not depend on the direction of the line and is zero on degree < p."""
+    n = 41
+    Q = build_sbp_dissipation_matrices(n, 1.0 / (n - 1), order_interior)[0].toarray()
+    np.testing.assert_allclose(Q, Q[::-1, ::-1], atol=1e-9)
+    x = np.linspace(-1.0, 1.0, n)
+    for degree in range(order_interior // 2):
+        np.testing.assert_allclose(Q @ x**degree, 0.0, atol=1e-9)
 
 
 class TestSBPDissipationSmoothBound:

@@ -207,7 +207,6 @@ The cache check reads the config path from `LINSTABPY_CASE_CONFIG`, as the drive
 | `_config_hash(dict)` | SHA-256 of sorted-key JSON |
 | `_log` / `_log_stage` | Rank-0 progress and machine-parseable stage lines |
 | `_stage_heartbeat` | Daemon thread "still alive" logs (default 30 s) |
-| `_effective_alpha_filter` | Operator-level filter; **not** stage-dependent |
 
 **Important environment variables:**
 
@@ -414,5 +413,5 @@ Each run also records effective dissipation, backend provenance, acceptance indi
 2. **New analysis stages** should follow the existing pattern: frozen result dataclass, `_stage_*` function, heartbeat + `_log_stage`, empty defaults when disabled, payload group keys added to `RUNTIME_NPZ_CONTRACT_KEYS` and metrics schema as needed.
 3. **`run.py` size** is the main architectural pressure. Stage functions already form extraction seams (prep / assemble / stability / resolvent / emit) behind a single `run()` façade.
 4. **Advisories must stay pure** so they remain unit-testable without MPI. Prefer teaching effective values over requested values.
-5. **Do not reintroduce stage-dependent alpha-filter overrides**; the filter is part of the discrete operator identity.
+5. **The alpha-filter acts in the resolvent only.** An eigenvalue run ignores `numerics.alpha_filter`.
 6. **Root-assembly + resolvent** remains unsupported; document any future dual-path carefully for MPI collectives and matrix ownership.

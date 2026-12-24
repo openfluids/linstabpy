@@ -407,11 +407,13 @@ def _stage_load_runtime_config() -> _RuntimeConfigSource:
         raise FileNotFoundError(f"case config file not found: {config_path}")
     config = load_config(config_path)
     from linstabpy.config import validate_config
-    from linstabpy.config.schema import check_cli_ignored_keys
+    from linstabpy.config.schema import check_cli_ignored_keys, unknown_nested_keys
 
     validate_config(config, source=str(config_path))
     check_cli_ignored_keys(config, source=str(config_path))
     _log(f"loaded config: {config_path}")
+    for message in unknown_nested_keys(config):
+        _log(f"WARNING: {message}")
 
     provenance = collect_provenance(config_path)
     return _RuntimeConfigSource(
@@ -471,6 +473,11 @@ def _stage_load_case(
         if native_sponge_enabled and sponge_cfg is not None:
             from linstabpy.baseflow import sponge_from_config
 
+            if np.any(sponge):
+                _log(
+                    "WARNING: physics.sponge replaces the sponge of the case file and of "
+                    "preprocess.sponge. Set physics.sponge.enabled to false to keep that one."
+                )
             sponge = sponge_from_config(sponge.shape, sponge_cfg, X=X, Y=Y)
         elif prefer_matlab_sponge_aux and sponge_mat_path is not None:
             from linstabpy.baseflow.sponge import load_sponge_aux
@@ -1183,7 +1190,7 @@ def run() -> None:
             f"({sponge_mat_raw!r}) does not name an existing file."
         )
     alpha_filter_raw = cfg("numerics.alpha_filter", "none")
-    # Honoured for every stage: the filter damps the SBP 2-dx mode in EVP-only runs too.
+    # Only the resolvent applies the filter. An eigenvalue run ignores it.
     alpha_filter = _parse_alpha_filter(alpha_filter_raw)
     od_raw = cfg("numerics.operator_dissipation", None)
     od_cfg = od_raw if isinstance(od_raw, dict) else {}

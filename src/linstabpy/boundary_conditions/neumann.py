@@ -149,9 +149,9 @@ def _build_neumann_rows(
         # Cartesian shortcut through X/Y gradients.
         x_xi, x_eta, y_xi, y_eta = mesh.J11, mesh.J12, mesh.J21, mesh.J22
     else:
-        # For ordinary deformed meshes, derive the normal from the mapped
-        # coordinates. This keeps Neumann rows consistent with the actual
-        # mesh geometry without requiring explicit metric arrays.
+        # mesh.Dx and mesh.Dy are physical derivatives, so these terms are the
+        # identity and the rows impose dq/dx or dq/dy. On a sloped boundary that
+        # is not the normal derivative: use curvilinear_normals=True there.
         x_flat = mesh.X.ravel(order="F")[mesh.used_ind]
         y_flat = mesh.Y.ravel(order="F")[mesh.used_ind]
         x_xi, x_eta = mesh.Dx @ x_flat, mesh.Dy @ x_flat

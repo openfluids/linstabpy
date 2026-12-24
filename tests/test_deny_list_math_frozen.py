@@ -221,11 +221,25 @@ _FROZEN_SIGNATURES = {
     # W_asymm, J11-J22, X, Y, bit for bit. Chains ff, xf, yf now match J and W of the final
     # map computed on the base grid to the fd4 truncation error (test_mesh.py::
     # test_chained_full_2d_deformations_compose_the_metric; ff, xf, yf failed before).
-    "mesh": "475e84b605e648ce48cb9595ccc295a64e8a90e674bdad97c9be7dfee466bb56",
+    # mesh and sbp re-baselined 2026-12-24 (1.0.5), user-approved. Evidence for both: 3528
+    # fields (fd2-8; n = 16, 24; y_symmetry and dissipation on/off; plain, full-2D and y-only
+    # deforms, masks with a hole, with a hole and a deform, and with narrow strips) are
+    # bit-for-bit identical before and after, except the two sets named here.
+    # mesh: (a) a masked line segment with fewer than 3 points now gets the weight dx/2 or
+    # dy/2 instead of 1, so W, W_symm, W_asymm change on masks with such strips and nowhere
+    # else; Mesh.mask warns. (b) Mesh.mask refuses a deformed mesh: it rebuilt the operators
+    # with one constant spacing. Tests: test_mesh.py::TestMeshMasking (failing before).
+    "mesh": "2156f022379f4f7357755f941be33f6bea3af25ead996c1eec3433fae0e2ec84",
     # sbp re-hashed again 2026-10-22: build_sbp_pole_matrices and
     # build_sbp_dissipation_matrices refuse n < min_points like build_sbp_matrix.
     # Guard statements only; no operator value changes (full suite green).
-    "sbp": "777a896cd3fb5a214301f96de3a6e264ecd80b5dd72b235d686c77d1706a82a8",
+    # sbp 2026-12-24: the order-6 dissipation uses the third difference between the points,
+    # [-1, 3, -3, 1]/h^3, instead of the one centred on a point, which is zero for the
+    # odd-even mode. Only Q_diss_x and Q_diss_y at fd6 change. Interior symbol at the
+    # odd-even mode: 0 before, 2^6 = 64 after, as (2 sin(k h / 2))^6 gives. Tests:
+    # test_sbp_dissipation.py::test_interior_damping_is_strongest_at_the_grid_scale and
+    # ::test_dissipation_is_mirror_symmetric_and_ignores_low_degree.
+    "sbp": "48e8567d527d4d89d911a56796c97b2e65d24acba2170e9905c096cc08b8f4f5",
     "sbp_generator": "42827492ac4806916ee246aa7046c706fc312c8521187c74fb280f73acd45beb",
 }
 

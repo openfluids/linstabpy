@@ -7,6 +7,30 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-24
+
+This version corrects mistakes that changed results. Run a case again if it uses `physics.sponge`, operator dissipation at order 6, a masked mesh, or a Neumann rule on a sloped wall.
+
+### Fixed
+
+- `physics.sponge` damps the edge that its settings name. `top` damped the right edge, `right` the top edge, `bottom` the left edge and `left` the bottom edge. `generate_sponge` and `sponge_from_config` had the same error. `preprocess.sponge.boundary` and a sponge stored in the case file were correct. No shipped example uses `physics.sponge`.
+- The operator dissipation of order 6 damps the odd-even mode in the interior. Its stencil was centred on a grid point, which gives zero for that mode. Orders 4 and 8 are unchanged.
+- `Mesh.mask` gives a point on a line with fewer than 3 points an integration weight of cell size, not 1, and warns. The derivative along such a line is still zero.
+- `Mesh.mask` refuses a deformed mesh. It rebuilt the operators with one constant spacing and returned wrong derivatives. Call `mask` first and `deform` after it.
+- The sawtooth example applies its adiabatic wall condition along the wall normal (`curvilinear_normals: true`). It used the wall-normal direction of a flat wall.
+
+### Added
+
+- The `linstabpy` command warns about a misspelled key inside a block, such as `physics.zero_mu_t_deriv`, and names the closest known key. The run continues.
+- The `linstabpy` command warns when `physics.sponge` replaces the sponge of the case file or of `preprocess.sponge`.
+- `proofs/sbp_lean.py` proves the SBP tables of orders 2 to 8 with Lean 4. A test checks that the assembled matrices hold these tables.
+
+### Changed
+
+- The README and `CITATION.cff` cite the published paper: Theor. Comput. Fluid Dyn. 41, 1 (2027), doi:10.1007/s00162-026-00806-z.
+- The README states that the `linstabpy` command sets the temperature derivatives of the viscosity to zero unless `physics.zero_mu_t_derivs` is `false`.
+- The documentation states that the alpha-filter acts in resolvent runs only.
+
 ## [1.0.4] - 2026-12-24
 
 ### Added
@@ -1594,7 +1618,8 @@ work — an MPI vector that was replicated across ranks instead of distributed, 
 SVD resolvent-postcheck residual that was not energy-norm consistent, and a
 relocated run-kit path. Prefer `0.0.3` or later.
 
-[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.4...HEAD
+[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.5...HEAD
+[1.0.5]: https://github.com/openfluids/linstabpy/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/openfluids/linstabpy/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/openfluids/linstabpy/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/openfluids/linstabpy/compare/v1.0.1...v1.0.2

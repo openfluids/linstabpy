@@ -12,6 +12,7 @@ they consume.
 from __future__ import annotations
 
 import numbers
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -329,7 +330,8 @@ class Mesh:
         x_periodicity : bool
             Whether the x-direction is treated as periodic.
         alpha_filter : float | str
-            Spatial filtering coefficient (`0` or `'none'` disables filtering).
+            Coefficient of the implicit spatial filter. `'none'` disables it. A
+            smaller number filters more, and `0` is the strongest filter.
         numerics_operator_dissipation : dict or None
             When provided and enabled is True, populates
             Q_diss_x and Q_diss_y on the returned mesh.
@@ -975,6 +977,11 @@ class Mesh:
         ----------
         mask_array : ndarray, shape like ``X`` and ``Y``
             ``True`` entries are kept; ``False`` entries drop out.
+
+        Raises
+        ------
+        ValueError
+            If the mesh is already deformed. Mask first, then deform.
         """
         if mask_array.shape != self.X.shape:
             raise ValueError("mask_array must match X and Y shape")
@@ -988,6 +995,17 @@ class Mesh:
         y_flat = self.Y.ravel(order="F")
         dx = self.X[0, 1] - self.X[0, 0] if self.X.shape[1] > 1 else 1.0
         dy = self.Y[1, 0] - self.Y[0, 0] if self.Y.shape[0] > 1 else 1.0
+        # The operators are rebuilt below from one dx and one dy.
+        uniform_x = self.X[0, 0] + dx * np.arange(self.X.shape[1])
+        uniform_y = self.Y[0, 0] + dy * np.arange(self.Y.shape[0])[:, None]
+        if not (
+            np.allclose(self.X, uniform_x, rtol=0.0, atol=1e-6 * abs(dx))
+            and np.allclose(self.Y, uniform_y, rtol=0.0, atol=1e-6 * abs(dy))
+        ):
+            raise ValueError(
+                "mask() needs the uniform mesh of Mesh.create(); this mesh is deformed. "
+                "Call mask() first and deform() after it."
+            )
 
         (
             Dx_g,
@@ -1180,6 +1198,7 @@ def _build_operators(
 
     w_full = np.zeros(full_n)
     w_full[used_ind] = 1.0
+    n_short = 0
 
     Dx = sp.lil_matrix((ngp, ngp))
     D2x = sp.lil_matrix((ngp, ngp))
@@ -1223,6 +1242,10 @@ def _build_operators(
         for seg in _line_segments(pos, x_used, dx):
             n_seg = seg.size
             if n_seg < 3:
+                # No stencil fits, so the derivative stays zero. The weight
+                # still needs the spacing: a half cell per point.
+                w_full[used_ind[seg]] *= 0.5 * dx
+                n_short += n_seg
                 continue
 
             # Highest SBP order (at most fd_order) whose closures fit the segment.
@@ -1251,6 +1274,10 @@ def _build_operators(
         for seg in _line_segments(pos, y_used, dy):
             n_seg = seg.size
             if n_seg < 3:
+                # No stencil fits, so the derivative stays zero. The weight
+                # still needs the spacing: a half cell per point.
+                w_full[used_ind[seg]] *= 0.5 * dy
+                n_short += n_seg
                 continue
 
             # Highest SBP order (at most fd_order) whose closures fit the segment.
@@ -1282,6 +1309,13 @@ def _build_operators(
             w_full[global_seg] *= dy
             w_full[global_seg[0]] *= 0.5
             w_full[global_seg[-1]] *= 0.5
+
+    if n_short:
+        warnings.warn(
+            f"the mask leaves {n_short} points on grid lines with fewer than 3 points; "
+            "the derivative along those lines is set to zero",
+            stacklevel=3,
+        )
 
     Dx_g = Dx.tocsr()
     D2x_g = D2x.tocsr()
