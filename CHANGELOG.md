@@ -14,6 +14,7 @@ No result changes.
 ### Added
 
 - `proofs/sbp_lean.py` proves the SBP tables of orders 2, 4, 6 and 8 with Lean 4: positive norm, summation by parts, and exactness on polynomials. A test checks that the assembled matrices hold these tables.
+- New tests check the same statements in exact fractions, without Lean. The older tests accepted a wrong boundary table of the second derivative when each row still summed to zero. The shipped tables are correct.
 
 ## [1.0.5] - 2026-12-24
 
