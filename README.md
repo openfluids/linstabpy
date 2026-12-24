@@ -4,6 +4,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/linstabpy.svg)](https://pypi.org/project/linstabpy/)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/openfluids/linstabpy)](https://github.com/openfluids/linstabpy/releases)
+[![Paper](https://img.shields.io/badge/paper-10.1007%2Fs00162--026--00806--z-blue.svg)](https://doi.org/10.1007/s00162-026-00806-z)
 [![PETSc](https://img.shields.io/badge/solvers-PETSc%20%7C%20SLEPc%20%7C%20MUMPS-blue.svg)](https://petsc.org/)
 
 `linstabpy` performs [sparse](https://grokipedia.com/page/Sparse_matrix) linear stability and [resolvent](https://grokipedia.com/page/Resolvent_formalism) analysis of
@@ -20,12 +21,12 @@ to fd2/fd4/fd6/fd8 [summation-by-parts](https://grokipedia.com/page/Summation_by
 operator against independent derivations rather than against MATLAB output alone.
 
 Memory was the original motivation. Stability and resolvent analysis of 2D base
-flows produces large linear systems, and MATLAB's dense `backslash` path scales
-as `O(n^2)` in storage. A 150k-DOF operator needs about 180 GB of RAM that way,
-which puts most LES/DNS-derived base flows out of reach on an ordinary
-workstation. Keeping the operators sparse and sending the linear algebra through
-PETSc/SLEPc and MUMPS brings those same problems back inside a workstation's
-budget.
+flows produces large sparse systems, and LinStab2D solves them in one process on
+one machine. `linstabpy` assembles the operator as one distributed PETSc matrix
+and factorizes it with MUMPS, so the memory can be spread over MPI ranks.
+
+The method, the verification and two shock-wave/boundary-layer cases are
+described in the [paper](https://doi.org/10.1007/s00162-026-00806-z) (open access).
 
 ## Contents
 
@@ -143,13 +144,9 @@ shipped. The Savarino example ships no data from its Zenodo record:
 
 ## Quick start
 
-```bash
-git clone https://github.com/openfluids/linstabpy.git
-cd linstabpy
+After the [checkout installation](#from-a-checkout-full-solver-stack), run the benchmark:
 
-bash install.sh --diagnose
-bash install.sh
-bash install.sh --check
+```bash
 bash examples/benchmark.sh
 ```
 
@@ -162,18 +159,8 @@ Run the smallest [Blasius](https://grokipedia.com/page/Blasius_boundary_layer) e
 .venv/bin/python -m examples.linstab2d.example_1_blasius
 ```
 
-Run a full example:
-
-```bash
-.venv/bin/python -m examples.linstab2d.example_1_blasius
-```
-
 Do not use `uv run` on macOS for PETSc/SLEPc examples. Use the interpreter
-installed and patched by `install.sh`:
-
-```bash
-.venv/bin/python -m examples.linstab2d.example_1_blasius
-```
+installed and patched by `install.sh`, as above.
 
 Collect the test suite:
 
@@ -234,8 +221,7 @@ the plotting improvements proposed for the next figure pass.
 | Run one example under MPI | `bash examples/run_all_examples.sh --mpi -n 10 -m examples.linstab2d.example_3_streaky_bl` |
 | Pass PETSc/SLEPc options to one example | `bash examples/run_all_examples.sh --mpi -n 1 -m examples.linstab2d.example_1_blasius -- -eps_monitor` |
 
-`--mpi` folds the old one-module MPI wrapper behavior into the same script: the
-runner probes a working MPI launcher, defaults to half of the detected physical
+With `--mpi`, the runner probes a working MPI launcher, defaults to half of the detected physical
 cores when `-n/--ranks` is omitted, and caps OpenMP/BLAS thread counts to one
 thread per rank unless the caller already set them. Override the runtime with
 `LINSTABPY_MPIEXEC`, `LINSTABPY_MPI_RANKS`, or `LINSTABPY_PYTHON` when a machine
@@ -687,14 +673,13 @@ Three specific points where LES codes commonly differ.
 
 **Pressure reference.** Some LES codes use `p_ref = rho_ref * R * T_ref`
 (acoustic scaling). linstabpy uses `p_ref = rho_ref * U_ref**2` (dynamic
-pressure). The two coincide only at `Ma = 1`. For `Ma != 1`, the nondim ideal gas
-law differs by a factor of `kappa * Ma**2`:
+pressure). The two differ by a factor of `kappa * Ma**2`:
 
 | Quantity | linstabpy | acoustic-scaled LES |
 |---|---|---|
 | `p*` | `p / (rho_ref U_ref**2)` | `p / (rho_ref R T_ref)` |
 | ideal gas | `p* = RHO * T / (kappa * Ma**2)` | `p* = RHO * T` |
-| conversion | multiply acoustic `p*` by `kappa * Ma**2` | divide linstabpy `p*` by `kappa * Ma**2` |
+| conversion | divide acoustic `p*` by `kappa * Ma**2` | multiply linstabpy `p*` by `kappa * Ma**2` |
 
 **Energy equation scaling.** In linstabpy `cv* = 1 / (kappa * (kappa-1) * Ma**2)`.
 An LES code that writes `cv* = 1 / (kappa - 1)` is using acoustic-based nondim. To
@@ -716,11 +701,14 @@ field or loaded from reference case data.
 Example:
 
 ```yaml
-physics:
+preprocess:
+  enabled: true
   sponge:
-    enabled: true
-    preset: tanh
-    amplitude: 0.1
+    boundary:
+      enabled: true
+      mode: add
+      points: [20, 20, 0, 0]          # top, right, bottom, left
+      amplitudes: [1.0, 1.0, 0.0, 0.0]
 bc:
   penalty: 1.0e8
   recipe:
@@ -753,7 +741,7 @@ Recipe fields:
 
 | Field | Meaning |
 |---|---|
-| `type` | `dirichlet` or `neumann` for row-replacement BCs. Sponge damping is configured separately under `physics.sponge` or loaded from case input data. |
+| `type` | `dirichlet` or `neumann` for row-replacement BCs. Sponge damping is configured separately under `preprocess.sponge` or loaded from case input data. |
 | `borders` | Boundary letters. Common values are `l`, `r`, `t`, `b`, or combinations such as `lt`. |
 | `variables` | Variable block selector, such as `u`, `T`, `ruvw`, or `ruvwT`. |
 | `penalty` | Sits beside `recipe` under `bc:`, not inside a rule. Dirichlet: rows and columns are zeroed, then the diagonal is set to this value, pinning the DOF to zero (constrained eigenvalues land near `i * penalty`, far from physical targets). Neumann: the stencil row is scaled by this value. Driver default `1e8`; assembly, router, and Martini examples default `1e4`. Keep the default unless constrained-leakage diagnostics complain, then raise toward `1e6` before reaching higher. |
@@ -815,16 +803,7 @@ Python counterparts:
 
 ### Operator parity matrix
 
-Status semantics:
-
-- `pending`: not implemented yet
-- `implemented`: code exists but parity artifact/signoff is still pending
-- `validated`: implemented and parity-validated by artifacts
-- `deferred`: intentionally postponed
-- `out_of_scope`: intentionally not targeted
-- `blocked`: cannot proceed due to an external blocker
-
-Every `required: true` entry must reach `status = validated`.
+`validated` means implemented and checked against MATLAB reference data.
 
 | ID | MATLAB | Python target | Status |
 |---|---|---|---|
@@ -851,14 +830,7 @@ Target dimensions:
 - `deformation`: `none`, `x_only`, `y_only`, `full_2d`
 - `backend`: `petsc_slepc`
 
-Total combinations:
-
-```text
-2 * 4 * 3 * 4 * 1 = 96
-```
-
-All required combinations must be `validated`. Combinations omitted from the
-historical matrix default to `pending`.
+These five combinations are validated. The others are pending.
 
 | model | solver | bc | deformation | backend | status |
 |---|---|---|---|---|---|
@@ -918,7 +890,7 @@ Objective:
 - fix operator/source logic when parity fails
 - avoid hardcoding MATLAB outputs as a substitute for correct assembly
 
-Current status as of 2026-02-28:
+Status:
 
 - operator-stage parity: `PASS`
 - resolvent parity: `PASS`
@@ -971,17 +943,8 @@ Work lands on `main`. Tags are cut on `main`. GitHub Actions is the no-PETSc
 lane; the full suite on a machine with PETSc is the merge gate. Release steps
 are in `.github/CONTRIBUTING.md`.
 
-Run tests with:
-
-```bash
-.venv/bin/python -m pytest tests/
-```
-
-Run MATLAB parity checks with:
-
-```bash
-.venv/bin/python examples/linstab2d/compare_martini_examples.py
-```
+The test and parity commands are in [Quick start](#quick-start) and
+[Running parity checks](#running-parity-checks).
 
 Packaging:
 
@@ -1079,8 +1042,8 @@ with the LinStab2D methodology paper:
 
 > Hamada, G. Y. R., Wolf, W. R., Junqueira-Junior, C., Robinet, J.-C. &
 > Frantz, R. A. S. LinStabPy: an efficient Python framework for compressible
-> stability and resolvent analysis. *Theoretical and Computational Fluid
-> Dynamics* (under revision, 2026).
+> stability and resolvent analysis. *Theor. Comput. Fluid Dyn.* 41, 1 (2027).
+> doi:10.1007/s00162-026-00806-z
 
 > Martini, E. & Schmidt, O. T. LinStab2D: stability and resolvent analysis of
 > compressible viscous flows in MATLAB. *Theor. Comput. Fluid Dyn.* 38, 665-685

@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: linstabpy
 message: >-
   If you use linstabpy in published work, please cite the LinStabPy
-  paper (Hamada et al., under revision) as the preferred citation,
+  paper (Hamada et al., 2027) as the preferred citation,
   together with the LinStab2D methodology paper (Martini & Schmidt
   2024) listed under references.
 type: software
@@ -40,8 +40,11 @@ preferred-citation:
     - given-names: Ricardo A. S.
       family-names: Frantz
   journal: Theoretical and Computational Fluid Dynamics
-  year: 2026
-  notes: Under revision.
+  year: 2027
+  volume: 41
+  start: 1
+  doi: 10.1007/s00162-026-00806-z
+  url: 'https://doi.org/10.1007/s00162-026-00806-z'
 references:
   - type: article
     title: >-

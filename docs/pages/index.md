@@ -193,7 +193,7 @@ An agent that reads web pages can start from [llms.txt](https://linstabpy.vercel
 
 If this software contributed to published work, please cite the linstabpy paper together with the LinStab2D methodology paper:
 
-> Hamada, G. Y. R., Wolf, W. R., Junqueira-Junior, C., Robinet, J.-C. and Frantz, R. A. S. LinStabPy: an efficient Python framework for compressible stability and resolvent analysis. *Theor. Comput. Fluid Dyn.* (under revision, 2026).
+> Hamada, G. Y. R., Wolf, W. R., Junqueira-Junior, C., Robinet, J.-C. and Frantz, R. A. S. LinStabPy: an efficient Python framework for compressible stability and resolvent analysis. *Theor. Comput. Fluid Dyn.* 41, 1 (2027). doi:10.1007/s00162-026-00806-z.
 
 > Martini, E. and Schmidt, O. T. (2024). LinStab2D: stability and resolvent analysis of compressible viscous flows in MATLAB. *Theor. Comput. Fluid Dyn.* 38, 665–685. doi:10.1007/s00162-024-00706-0.
 
