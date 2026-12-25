@@ -431,3 +431,34 @@ def test_sawtooth_case_uses_the_wall_normal_on_its_sloped_wall() -> None:
     recipe = load_config(root / "sawtooth_evp.yaml")["bc"]["recipe"]
     (wall,) = [r for r in recipe if r["type"] == "neumann" and "b" in r["borders"]]
     assert wall["curvilinear_normals"] is True
+
+
+@pytest.mark.parametrize(("line", "zeroed"), [("", False), ("  zero_mu_t_derivs: true\n", True)])
+def test_driver_keeps_the_viscosity_derivatives_unless_told_otherwise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: str, zeroed: bool
+) -> None:
+    run_module = _driver_run_module()
+
+    class _LoadCaseReached(Exception):
+        pass
+
+    seen: dict[str, object] = {}
+
+    def capture(**kwargs: object) -> None:
+        seen.update(kwargs)
+        raise _LoadCaseReached
+
+    config_path = tmp_path / "case.yaml"
+    config_path.write_text(
+        f"paths:\n  case_dir: {tmp_path}\nphysics:\n  Re: 100.0\n{line}", encoding="utf-8"
+    )
+    messages: list[str] = []
+    monkeypatch.setenv("LINSTABPY_CASE_CONFIG", str(config_path))
+    monkeypatch.setenv("LINSTABPY_CASE_OUTPUT_NPZ", str(tmp_path / "out.npz"))
+    monkeypatch.setattr(run_module, "_log", messages.append)
+    monkeypatch.setattr(run_module, "_stage_load_case", capture)
+
+    with pytest.raises(_LoadCaseReached):
+        run_module.run()
+    assert seen["zero_mu_t_derivs"] is zeroed
+    assert any("zero_mu_t_derivs is not set" in m for m in messages) is not zeroed

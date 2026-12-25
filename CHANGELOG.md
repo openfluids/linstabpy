@@ -7,6 +7,14 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-24
+
+This version changes results for a case file that does not set `physics.zero_mu_t_derivs`.
+
+### Changed
+
+- The `linstabpy` command keeps the temperature derivatives of the viscosity (`physics.zero_mu_t_derivs: false`). It set them to zero by default, so viscosity and conductivity did not respond to temperature perturbations. Results change for a case file without this key, and the command prints a line about it. Set the key to `true` for the old results. The shipped examples set the key and do not change.
+
 ## [1.0.6] - 2026-12-24
 
 No result changes.
@@ -1627,7 +1635,8 @@ work — an MPI vector that was replicated across ranks instead of distributed, 
 SVD resolvent-postcheck residual that was not energy-norm consistent, and a
 relocated run-kit path. Prefer `0.0.3` or later.
 
-[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.6...HEAD
+[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.7...HEAD
+[1.0.7]: https://github.com/openfluids/linstabpy/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/openfluids/linstabpy/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/openfluids/linstabpy/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/openfluids/linstabpy/compare/v1.0.3...v1.0.4
