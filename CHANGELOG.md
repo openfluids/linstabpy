@@ -7,6 +7,20 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-25
+
+No result changes.
+
+### Added
+
+- `proofs/equations_lean.py` proves with Lean 4 that the Cartesian and cylindrical coefficients are the exact linearization of the compressible Navier-Stokes equations, for any base flow and any perturbation. It also proves the second derivatives on curved meshes and the symmetry of the inviscid terms in the Chu norm.
+- `proofs/damping_lean.py` proves that the SBP second derivatives and the dissipation add no energy away from the boundaries, and that the adjoint operator is the adjoint in the weighted inner product.
+- The docs page "What is proved" lists each statement and what the proofs do not cover.
+
+### Fixed
+
+- The README said that versions 1.0.6 and older always set the viscosity derivatives to zero. They did so by default.
+
 ## [1.0.7] - 2026-12-24
 
 This version changes results for a case file that does not set `physics.zero_mu_t_derivs`.

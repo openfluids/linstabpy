@@ -1,4 +1,4 @@
 include CITATION.cff
 include install.sh environment.yml .python-version
-recursive-include proofs *.py *.md
+recursive-include proofs *.py *.md *.lean
 prune artifacts

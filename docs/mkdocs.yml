@@ -99,6 +99,7 @@ nav:
   - Installation: installation.md
   - Troubleshooting: troubleshooting.md
   - Architecture: architecture.md
+  - What is proved: verified.md
   - Modules:
       - modules/index.md
       - Runtime driver: modules/driver.md

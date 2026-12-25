@@ -67,7 +67,9 @@ operator-handling design draws on `resolvent4py` (Padovan et al., 2025). Where t
 original code was validated mainly against its own MATLAB output, LinStabPy adds a
 layer of provenance-independent checks: a symbolic re-derivation of the
 coefficients, a complex-step Jacobian, and direct verification of the curvilinear
-transform, global assembly, boundary rows, and energy norm.
+transform, global assembly, boundary rows, and energy norm. The linearized equations
+are also machine-checked against the compressible Navier-Stokes equations with Lean 4:
+see [What is proved](https://linstabpy.vercel.app/verified/).
 
 ## Installation
 
@@ -281,7 +283,7 @@ For a maintainer map of where numerical policy belongs, see
 |   |-- scripts/                   Generators for the site's tables and llms-full.txt
 |   |-- tutorial/                  LaTeX tutorial
 |   `-- assets/                    README banner images
-|-- proofs/                        Lean 4 proofs of the SBP tables
+|-- proofs/                        Lean 4 proofs of the equations and operators
 |-- skills/linstabpy/              Agent skill for AI coding agents
 |-- tests/                         Pytest suite, file-size and provenance checks
 |-- install.sh                     Installer and host preflight (`--diagnose`)
@@ -669,8 +671,8 @@ d2mudT2* = (d2mu/dT_dim**2) * T_0**2 / mu_0
 ```
 
 Viscosity and conductivity respond to temperature perturbations through these
-derivatives. Versions 1.0.6 and older set them to zero in the `linstabpy` command.
-To repeat such a result, or to compare with the MATLAB exports, write in the case
+derivatives. Versions 1.0.6 and older set them to zero by default in the `linstabpy`
+command. To repeat such a result, or to compare with the MATLAB exports, write in the case
 file:
 
 ```yaml
