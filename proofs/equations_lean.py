@@ -3,7 +3,7 @@
 
     python proofs/equations_lean.py                       # everything
     python proofs/equations_lean.py --only cartesian      # one part: see PARTS below
-    python proofs/equations_lean.py --plant               # add 1e-9 to one coefficient: must fail
+    python proofs/equations_lean.py --plant               # add 1e-9 to one formula per part: must fail
     python proofs/equations_lean.py --keep DIR            # also write the .lean files to DIR
 
 The script runs the functions of the package with symbols in place of arrays,
@@ -34,6 +34,7 @@ set_option linter.all false
 namespace NS
 variable {K : Type} [Field K] [IsCharP K 0]
 """
+PLANTED = Fraction(1, 10**9)
 GRIND = "grind (ringSteps := 10000000)"
 
 
@@ -315,7 +316,7 @@ class _Row:
         return self
 
 
-def curved_file() -> dict[str, str]:
+def curved_file(plant: bool = False) -> dict[str, str]:
     """Second derivatives after ``Mesh.deform`` are the physical ones, by the chain rule."""
     path = SRC / "mesh" / "mesh.py"
     wanted = ("_transform_second_derivatives", "_transform_second_block")
@@ -329,6 +330,8 @@ def curved_file() -> dict[str, str]:
     exec(compile(ast.Module(body, []), str(path), "exec"), names)
     operators = map(_Operator, ("pp", "qq", "pq", "pq", "p", "q"))
     rows = names[wanted[0]](*map(Expr, "abcd"), *operators, _Grid("x"), _Grid("y"))
+    if plant:
+        rows[0].value = rows[0].value + PLANTED * Expr("up")
     text = HEADER
     for name, row, physical in zip(
         ("xx", "xy", "yx", "yy"), rows, ("Uxx", "Uxy", "Uxy", "Uyy"), strict=True
@@ -386,6 +389,11 @@ def norm_file(coefficients) -> dict[str, str]:
     return {"Norm": text + "end NS\n"}
 
 
+def _plant(coefficients) -> None:
+    """Change the density gradient term of the x momentum. The equations and the norm use it."""
+    coefficients.Ax[1, 0, 0] = coefficients.Ax[1, 0, 0] + PLANTED
+
+
 def stages(args) -> list[dict[str, str]]:
     head = Path(__file__).with_name("NavierStokes.lean").read_text(encoding="utf-8")
     only = args.only or PARTS
@@ -393,18 +401,21 @@ def stages(args) -> list[dict[str, str]]:
     if {"cartesian", "norm"} & set(only):
         flat = cartesian()
         if args.plant:
-            flat.Axx[1, 1, 0] = flat.Axx[1, 1, 0] + Fraction(1, 10**9)
+            _plant(flat)
     singles: dict[str, str] = {}
     wholes: dict[str, str] = {}
     if "curved" in only:
-        singles |= curved_file()
+        singles |= curved_file(args.plant)
     if "norm" in only:
         singles |= norm_file(flat)
     systems = []
     if "cartesian" in only:
         systems.append(("Cart", flat))
     if "cylindrical" in only:
-        systems.append(("Cyl", cylindrical()))
+        polar = cylindrical()
+        if args.plant:
+            _plant(polar)
+        systems.append(("Cyl", polar))
     for space, coefficients in systems:
         single, whole = equation_files(space, coefficients)
         singles |= single

@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Tie the statements in proofs/ to the functions of the package. Most tests need no Lean."""
+"""Tie the statements in proofs/ to the functions of the package. Most tests need no Lean.
+
+Both sides of each comparison are the same formula in double precision with another order of
+the operations. The tolerances leave room for the rounding of its
+largest terms, which can cancel.
+"""
 
 from __future__ import annotations
 
@@ -19,6 +24,7 @@ from linstabpy.operators.coefficients import (
     compute_cylindrical_coefficients,
 )
 from linstabpy.operators.energy_norm import compute_chu_norm
+from linstabpy.stability._eigenvalues import _build_adjoint_operator
 
 PROOFS = Path(__file__).resolve().parents[1] / "proofs"
 sys.path.insert(0, str(PROOFS))
@@ -85,7 +91,7 @@ def test_the_proved_norm_is_that_of_the_package(point) -> None:
     proved = [_value(w.text, point) for w in chu["compute_chu_norm"](*symbols, 1)[0]]
     one = np.ones(1)
     actual = compute_chu_norm(one, one * point["r"], one * point["T"], point["ka"], point["Ma"], 1)
-    np.testing.assert_allclose(actual[0], proved, rtol=1e-14)
+    np.testing.assert_allclose(actual[0], proved, rtol=1e-14, atol=0)
 
 
 @pytest.mark.parametrize("order", [2, 4, 6, 8])
@@ -110,7 +116,19 @@ def test_the_dissipation_has_the_proved_form(order: int) -> None:
     D = _build_dp_matrix(n, h, p)
     assert B.min() >= 0
     proved = h ** (2 * p + 1) * (sp.diags(1 / H.diagonal()) @ D.T @ sp.diags(B) @ D)
-    np.testing.assert_allclose(Q.toarray(), proved.toarray(), atol=1e-13)
+    np.testing.assert_allclose(Q.toarray(), proved.toarray(), rtol=0, atol=1e-14 * abs(Q).max())
+
+
+def test_the_adjoint_operator_has_the_proved_form() -> None:
+    """W⁻¹ Lᴴ W, as in Operators.lean, and the identity that Lean proves for it."""
+    rng = np.random.default_rng(5)
+    L, x, y = (rng.normal(size=s) + 1j * rng.normal(size=s) for s in ((7, 7), 7, 7))
+    W = rng.uniform(0.5, 2.0, 7)
+    adjoint = _build_adjoint_operator(sp.csc_matrix(L), W, 1 / W).toarray()
+    np.testing.assert_allclose(adjoint, L.conj().T * W / W[:, None], rtol=1e-13, atol=0)
+    np.testing.assert_allclose(
+        np.vdot(y, W * (L @ x)), np.vdot(adjoint @ y, W * x), rtol=1e-12, atol=0
+    )
 
 
 @pytest.mark.skipif(shutil.which("lean") is None, reason="lean is not installed")
@@ -130,7 +148,9 @@ def test_lean_accepts_the_proofs(script: str, options: list[str]) -> None:
 @pytest.mark.parametrize(
     ("script", "options", "refused"),
     [
-        ("equations_lean.py", ["--only", "cartesian"], "Cart_momx_u: 2 theorems FAILED"),
+        ("equations_lean.py", ["--only", "cartesian"], "Cart_momx_r: 2 theorems FAILED"),
+        ("equations_lean.py", ["--only", "curved"], "Curved: 4 theorems FAILED"),
+        ("equations_lean.py", ["--only", "norm"], "Norm: 30 theorems FAILED"),
         ("damping_lean.py", ["--only", "2"], "D2_2: 10 theorems FAILED"),
     ],
 )

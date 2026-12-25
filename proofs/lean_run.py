@@ -68,12 +68,17 @@ def main(doc: str, stages: Callable[[argparse.Namespace], list[dict[str, str]]],
     args = parser.parse_args()
     if args.lean is None:
         parser.error("lean is not on PATH; install Lean 4 or pass --lean")
+    # Lean runs in another folder. Keep a link as it is: elan reads the name of the program.
+    args.lean = os.path.abspath(shutil.which(args.lean) or args.lean)
     with tempfile.TemporaryDirectory() as scratch:
-        folder = (args.keep or Path(scratch)).resolve()
-        folder.mkdir(parents=True, exist_ok=True)
+        folder = Path(scratch).resolve()  # never shared: later stages import what is in it
         for files in stages(args):
             with ThreadPoolExecutor(args.jobs) as pool:
                 done = list(pool.map(lambda f: prove(args.lean, folder, *f), files.items()))
+            if args.keep is not None:
+                args.keep.mkdir(parents=True, exist_ok=True)
+                for name in files:
+                    shutil.copy(folder / f"{name}.lean", args.keep)
             if not all(done):
                 return 1
     return 0

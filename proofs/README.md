@@ -14,13 +14,14 @@ python proofs/equations_lean.py    # equations, curved meshes, norm: 10 min
 
 | Option | Effect |
 |---|---|
-| `--plant` | Change one number by 1e-9. Lean must refuse it, and the exit code is 1. |
+| `--plant` | Change one number of the generated formulas by 1e-9. Lean must refuse it, and the exit code is 1. |
 | `--only NAME` | Prove one part: an order for `damping_lean.py`; `cartesian`, `cylindrical`, `curved` or `norm` for `equations_lean.py`. |
 | `--jobs N` | Lean processes at a time (default 2). One process can need 6 GB for the cylindrical energy equation. |
 | `--keep DIR` | Also write the Lean files to `DIR`. |
 | `--lean PATH` | Use this Lean program. |
 
-They need the `lean` program and nothing else. Mathlib is not used. Install
+They need the `lean` program and the Python environment of linstabpy (NumPy).
+Mathlib is not used. Install
 Lean with [elan](https://github.com/leanprover/elan), or with
 `conda create -n lean -c conda-forge lean4`. Tested with Lean 4.33.
 
@@ -40,16 +41,16 @@ an axiom outside the three standard ones of Lean.
 
 ## Limits of the statements
 
-- "A line of any length" means that the two boundary blocks do not overlap. The
-  theorem on the damping of `D2` needs a few more points: its text gives the
-  number.
+- The theorems on the tables hold for each line on which the two boundary blocks
+  do not overlap: at least 3, 8, 12 and 16 points for the orders 2, 4, 6 and 8.
+  The code refuses shorter lines. The theorem on the damping of `D2` needs 4, 12,
+  20 and 28 points.
 - The proofs on the tables treat the low end of the line. The high end is its
   mirror image.
 - `equations_lean.py` proves the time terms with `B = i M`, the scaling that the
   code uses: `M` is the mass matrix.
 - The dissipation and the adjoint in `Operators.lean` are written by hand from
-  the docstrings. A test compares the dissipation with the matrices of the
-  package.
+  the docstrings. Tests compare both with the matrices of the package.
 
 `tests/test_lean_proofs.py` and `tests/test_sbp_lean_tables.py` tie the proofs
 to the package. Except for the runs of Lean itself, they need no Lean.

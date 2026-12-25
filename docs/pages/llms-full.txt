@@ -1437,20 +1437,20 @@ Source: https://linstabpy.vercel.app/verified/
 
 The linearized equations in linstabpy are machine-checked against the compressible Navier-Stokes equations. The proofs are in [`proofs/`](https://github.com/openfluids/linstabpy/tree/main/proofs) and use [Lean 4](https://lean-lang.org), a program that accepts a theorem only when each step follows from the one before.
 
-A test shows that the code is right at the points it tries. A proof covers every flow, Mach number, Reynolds number and grid size at once. The scripts read the formulas from the source of the package, so a changed sign or factor in the code makes the proof fail.
+A test shows that the code is right at the points it tries. A proof covers all flows, Mach numbers and Reynolds numbers in its scope at once. The scripts read the formulas from the source of the package, so a changed sign or factor in the code makes the proof fail. The formulas of the dissipation and the adjoint are the exception: they are written by hand, and tests compare them with the code.
 
 ## Statements
 
 | Part of the code | What is proved | Valid for |
 |---|---|---|
-| `compute_cartesian_coefficients` | The coefficients are the exact derivative of the nonlinear equations for mass, momentum and temperature, with viscosity that depends on temperature | any base flow, any perturbation, any nonzero $\mathrm{Re}$, $\mathrm{Ma}$, $\mathrm{Pr}$ and any $\kappa$ except 0 and 1 |
+| `compute_cartesian_coefficients` | The coefficients are the exact derivative of the nonlinear equations for mass, momentum and temperature, with viscosity that depends on temperature | any steady 2D base flow with nonzero density and temperature, any perturbation $\propto e^{i\beta z}$, any nonzero $\mathrm{Re}$, $\mathrm{Ma}$, $\mathrm{Pr}$ and any $\kappa$ except 0 and 1 |
 | `compute_cylindrical_coefficients` | The same for the conservative equations in cylindrical coordinates, with total energy | the same, away from the axis |
-| `Mesh.deform` | The second derivatives on a curved mesh are the physical ones | any map with a nonzero Jacobian |
+| `_transform_second_derivatives`, which `Mesh.deform` calls | The second derivatives on a curved mesh are the physical ones | any map with a nonzero Jacobian |
 | `compute_chu_norm` | Without viscosity, the matrices of the $x$, $y$ and $z$ derivatives are symmetric in the Chu norm: a uniform flow neither creates nor removes energy in the interior | Cartesian equations |
-| SBP tables of $D_1$ and $D_2$ | Summation by parts, positive norm, order of accuracy | a line of any length, orders 2 to 8 |
-| SBP second derivative | $x^T H D_2 x$ is at most the boundary terms: only the ends of a line can add energy | a line of any length, orders 2 to 8 |
-| `build_sbp_dissipation_matrices` | $x^T H Q x \ge 0$: the dissipation never adds energy | a line of any length |
-| Adjoint operator | $\langle y, L x\rangle_W = \langle W^{-1} L^H W y, x\rangle_W$ | any matrix, any real nonzero weights |
+| SBP tables of $D_1$ and $D_2$ | Summation by parts, positive norm, order of accuracy | orders 2, 4, 6, 8; lines of at least 3, 8, 12, 16 points (the code refuses shorter ones) |
+| SBP second derivative | $x^T H D_2 x$ is at most the boundary terms: only the ends of a line can add energy | orders 2, 4, 6, 8; lines of at least 4, 12, 20, 28 points |
+| `build_sbp_dissipation_matrices` | $x^T H Q x \ge 0$: the dissipation never adds energy | orders 4, 6, 8; every line that the code accepts |
+| Adjoint operator $W^{-1} L^H W$ | $\langle y, L x\rangle_W = \langle W^{-1} L^H W y, x\rangle_W$ | any matrix, any real nonzero weights |
 
 ## How the equations are checked
 
@@ -1471,7 +1471,7 @@ Tests tie the proofs to the package. They compare the proved formulas with the n
 
 ## Run the proofs
 
-Lean itself is the only requirement. Install it with [elan](https://github.com/leanprover/elan) or with `conda create -n lean -c conda-forge lean4`.
+The scripts need the Python environment of linstabpy and Lean. Mathlib is not used. Install Lean with [elan](https://github.com/leanprover/elan) or with `conda create -n lean -c conda-forge lean4`.
 
 ```bash
 python proofs/sbp_lean.py          # tables: 20 s
@@ -1479,7 +1479,7 @@ python proofs/damping_lean.py      # damping, dissipation, adjoint: 3 min
 python proofs/equations_lean.py    # equations, curved meshes, norm: 10 min
 ```
 
-Add `--plant` to put one small error in the code. Lean must then refuse the proof.
+Add `--plant` to put one small error in the generated formulas. Lean must then refuse the proof.
 
 ---
 
