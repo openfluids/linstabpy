@@ -20,6 +20,7 @@ Critical facts agents get wrong: the `linstabpy` CLI takes NO case arguments -- 
 
 - [Architecture](https://linstabpy.vercel.app/architecture/): Packages, who owns which policy, run order (config to baseflow to mesh to L0 + BCs to factorize to eigen/resolvent to payload), stored data, quality gates.
 - [Modules](https://linstabpy.vercel.app/modules/): One page per package (driver, operators, BC recipes, mesh, baseflow, config, stability, resolvent, solvers and router, linalg, utilities): a short summary, then the package notes.
+- [What is proved](https://linstabpy.vercel.app/verified/): The Lean 4 proofs: which statements about the equations, the mesh, the norm and the SBP operators are machine-checked, and what they do not cover.
 - [Solver glossary](https://linstabpy.vercel.app/solver-glossary/): Every KSP, PC, EPS, ST, and MatShell term defined from zero with official PETSc/SLEPc links.
 
 ## Optional

@@ -39,6 +39,7 @@ PAGE_MAP = {
     "/modules/": "modules/index.md",
     "/solver-glossary/": "solver-glossary.md",
     "/references/": "references.md",
+    "/verified/": "verified.md",
     "/installation/": "installation.md",
     "/troubleshooting/": "troubleshooting.md",
     "/development/development/": "development/development.md",

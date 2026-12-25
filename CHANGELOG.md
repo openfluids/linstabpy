@@ -7,6 +7,20 @@ and the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-25
+
+No result changes.
+
+### Added
+
+- `proofs/equations_lean.py` proves with Lean 4 that the Cartesian and cylindrical coefficients are the exact linearization of the compressible Navier-Stokes equations, for any perturbation of any steady 2D base flow with nonzero density and temperature, and away from the axis in cylindrical coordinates. It also proves the second derivatives on curved meshes and the symmetry of the inviscid terms in the Chu norm.
+- `proofs/damping_lean.py` proves that the SBP second derivatives and the dissipation add no energy away from the boundaries, and that the formula for the adjoint operator gives the adjoint in the weighted inner product.
+- The docs page "What is proved" lists each statement and what the proofs do not cover.
+
+### Fixed
+
+- The README said that versions 1.0.6 and older always set the viscosity derivatives to zero. They did so by default.
+
 ## [1.0.7] - 2026-12-24
 
 This version changes results for a case file that does not set `physics.zero_mu_t_derivs`.
@@ -1635,7 +1649,8 @@ work — an MPI vector that was replicated across ranks instead of distributed, 
 SVD resolvent-postcheck residual that was not energy-norm consistent, and a
 relocated run-kit path. Prefer `0.0.3` or later.
 
-[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.7...HEAD
+[Unreleased]: https://github.com/openfluids/linstabpy/compare/v1.0.8...HEAD
+[1.0.8]: https://github.com/openfluids/linstabpy/compare/v1.0.7...v1.0.8
 [1.0.7]: https://github.com/openfluids/linstabpy/compare/v1.0.6...v1.0.7
 [1.0.6]: https://github.com/openfluids/linstabpy/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/openfluids/linstabpy/compare/v1.0.4...v1.0.5
