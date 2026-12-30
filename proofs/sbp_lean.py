@@ -14,19 +14,15 @@ an axiom outside the three standard ones. See ``proofs/README.md``.
 
 from __future__ import annotations
 
-import argparse
 import ast
-import re
-import shutil
-import subprocess
 import sys
-import tempfile
-import time
 from fractions import Fraction as F
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lean_run
+
 MESH = Path(__file__).resolve().parents[1] / "src" / "linstabpy" / "mesh"
-STANDARD_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
 
 def exact(node: ast.AST, src: str):
@@ -217,42 +213,17 @@ theorem boundary_derivative_accuracy : ∀ k < {o // 2 + 2}, moment S 0 k = if k
 """
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--lean", default=shutil.which("lean"), help="path of the lean program")
-    parser.add_argument("--keep", type=Path, help="write the .lean files to this directory")
-    parser.add_argument("--plant", action="store_true", help="change one table entry by 1e-9")
-    args = parser.parse_args()
-    if args.lean is None:
-        parser.error("lean is not on PATH; install Lean 4 or pass --lean")
+def stages(args) -> list[dict[str, str]]:
     stencils, norms = read_stencils(), read_norms()
     if args.plant:
         stencils[8]["a_b1"][5][2] += F(1, 10**9)
-    failed = False
-    with tempfile.TemporaryDirectory() as scratch:
-        folder = args.keep or Path(scratch)
-        folder.mkdir(parents=True, exist_ok=True)
-        for order, table in sorted(stencils.items()):
-            text = lean_source(order, table, norms[order])
-            names = re.findall(r"^theorem (\w+)", text, re.M)
-            asks = "\n".join(f"#print axioms {name}" for name in names)
-            path = folder / f"SBP{order}.lean"
-            path.write_text(f"{text}\n{asks}\nend SBP{order}\n", encoding="utf-8")
-            start = time.perf_counter()
-            run = subprocess.run([args.lean, str(path)], capture_output=True, text=True)
-            seconds = time.perf_counter() - start
-            errors = [line for line in run.stdout.splitlines() if "error" in line]
-            lists = re.findall(r"axioms: \[(.*?)\]", run.stdout, re.S)
-            axioms = {name.strip() for found in lists for name in found.split(",")}
-            answered = len(re.findall(r"axiom", run.stdout))
-            ok = run.returncode == 0 and axioms <= STANDARD_AXIOMS and answered >= len(names)
-            failed |= not ok
-            state = "proved" if ok else "FAILED"
-            print(f"order {order}: {len(names)} theorems {state} in {seconds:.1f} s")
-            for line in errors[:3] or ([run.stderr[:300]] if not ok else []):
-                print(f"    {line[:200]}")
-    return int(failed)
+    return [
+        {
+            f"SBP{o}": lean_source(o, t, norms[o]) + f"end SBP{o}\n"
+            for o, t in sorted(stencils.items())
+        }
+    ]
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(lean_run.main(__doc__, stages))
