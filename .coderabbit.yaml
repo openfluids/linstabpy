@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-# linstabpy is public: CodeRabbit reviews every pull request automatically.
+# linstabpy is public: CodeRabbit reviews a pull request only on request, before
+# a release (@coderabbitai review).
 # With inheritance: true this file merges with the organization config.
 inheritance: true
 language: en-US
@@ -15,7 +16,7 @@ reviews:
   sequence_diagrams: false
 
   auto_review:
-    enabled: true
+    enabled: false              # only on request, before a release
     auto_pause_after_reviewed_commits: 0
     drafts: false
     base_branches: [".*"]
